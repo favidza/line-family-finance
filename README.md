@@ -1,0 +1,176 @@
+# สมุดบัญชีครอบครัว — LINE Family Finance
+
+ระบบบันทึกรายรับ–รายจ่าย และ **หนี้สองฝั่ง** (ใครติดใคร) สำหรับครอบครัวเล็ก ๆ
+ใช้งานผ่าน **LINE** เป็นหลัก ทั้ง Rich Menu, LIFF และแชท พร้อมยืนยันการชำระเงินสองฝ่าย
+ข้อมูลหลักเก็บใน **Supabase (Postgres)** และสำรองแบบอ่านอย่างเดียวไป **Google Sheets**
+
+> ออกแบบสำหรับครอบครัว 4 คน (รองรับสูงสุด 12 คน) — ชื่อแสดงผลไม่ซ้ำกัน
+> ข้อมูลรายรับ–รายจ่ายเป็นส่วนตัวของแต่ละคน ส่วนรายการหนี้เห็นเฉพาะคู่กรณี
+> (หัวหน้าครอบครัวเข้าถึงรายการที่ถูกโต้แย้งได้จากหน้าตรวจสอบ)
+
+---
+
+## ฟีเจอร์หลัก
+
+| หมวด | รายละเอียด |
+|---|---|
+| รายรับ–รายจ่าย | บันทึกผ่าน LIFF form หรือพิมพ์ในแชท เช่น `50 กาแฟ`, `+5000 เงินเดือน` |
+| หนี้สองฝั่ง | 1 รายการมีเจ้าหนี้/ลูกหนี้ชัดเจน ทั้งสองฝ่ายเห็นยอดตรงกัน |
+| ยืนยันการชำระ | ลูกหนี้แจ้งชำระ → เจ้าหนี้กด “ได้รับแล้ว” → ยอดจึงลด |
+| ลบรายการ | ผู้สร้างลบได้ทันทีภายใน 5 นาที หลังจากนั้นต้องให้อีกฝ่ายอนุมัติ |
+| โต้แย้ง | คู่กรณีโต้แย้งได้ รายการถูกพักและหัวหน้าครอบครัวตัดสิน |
+| แจ้งเตือน | Flex message 1:1 กับคู่กรณี + กล่องแจ้งเตือนใน LIFF |
+| สรุปยอด | ยอดสุทธิ, เขาติดเรา, เราติดเขา, กราฟ 6 เดือน, หมวดรายจ่าย |
+| Google Sheets | mirror ทุก 6 ชั่วโมง (อ่านอย่างเดียว) เปิดดู/ทำ pivot ได้ |
+| Admin | จัดการสมาชิก ระงับบัญชี ตรวจข้อโต้แย้ง ส่งออก CSV/JSON |
+
+---
+
+## สถาปัตยกรรม
+
+```
+┌──────────────────────────── LINE ────────────────────────────┐
+│  Rich Menu 4 ปุ่ม · แชทคำสั่ง · Flex การ์ดยืนยัน              │
+└───────────────┬──────────────────────────────┬───────────────┘
+                │ LIFF (ID token)               │ Webhook (HMAC)
+                ▼                               ▼
+        GitHub Pages (LIFF static)      Supabase Edge Functions
+                │  HTTPS + Bearer token          │ api / line-webhook
+                └──────────────► Edge Function ──┼─ reminders
+                                   “api”         │  sheets-export
+                                                 ▼
+                                       Postgres (source of truth)
+                                                 │ one-way
+                                                 ▼
+                                        Google Sheets mirror
+                                        (Apps Script ทุก 6 ชม.)
+```
+
+**ทำไมไม่ใช้ Google Sheets เป็นฐานข้อมูล:** การยืนยันสองฝ่ายต้องล็อกแถวและอัปเดตแบบ atomic
+Apps Script ทำงาน 1–4 วินาทีและไม่มี transaction ทำให้เสี่ยงยอดเพี้ยนเมื่อมีคนกดพร้อมกัน
+จึงใช้ Postgres เป็นแหล่งความจริง แล้ว mirror ไป Sheets เพื่อดู/สำรอง
+
+---
+
+## โครงสร้างโปรเจกต์
+
+```
+line-family-finance/
+├─ liff/                      # เว็บแอป LIFF (deploy ขึ้น GitHub Pages)
+│  ├─ index.html              # Dashboard
+│  ├─ tx.html                 # บันทึก/แก้ไข/รายการรายรับ–รายจ่าย
+│  ├─ debts.html              # รายการหนี้ + สร้างหนี้ใหม่
+│  ├─ debt.html               # รายละเอียดหนี้ + ยืนยัน/โต้แย้ง/ขอลบ
+│  ├─ onboarding.html         # ผูกบัญชีด้วยรหัสเชิญ
+│  ├─ settings.html           # โปรไฟล์ ครอบครัว รหัสเชิญ
+│  ├─ admin.html              # จัดการสมาชิก/ข้อโต้แย้ง/ส่งออก
+│  ├─ css/style.css
+│  └─ js/*.js
+├─ supabase/
+│  ├─ migrations/             # schema, views, RPC, security
+│  ├─ functions/
+│  │  ├─ api/                 # LIFF API (verify LINE ID token)
+│  │  ├─ line-webhook/        # รับ event จาก LINE
+│  │  ├─ reminders/           # แจ้งเตือนกำหนดชำระ + nudge
+│  │  ├─ sheets-export/       # JSON สำหรับ Sheets mirror
+│  │  └─ _shared/             # flex, parse, db, line, util
+│  └─ config.toml
+├─ appsscript/                # Google Apps Script mirror
+├─ assets/richmenu.svg        # ต้นแบบ Rich Menu 2500×1686
+├─ scripts/                   # configure, serve, richmenu, check, setup SQL
+├─ docs/                      # SETUP, API, FLOWS, RUNBOOK, FLEX
+└─ .github/workflows/pages.yml
+```
+
+---
+
+## เริ่มต้นอย่างเร็ว
+
+> 🚀 **มือใหม่เริ่มที่นี่:** **[docs/INSTALL.md](docs/INSTALL.md)** — คู่มือติดตั้งฉบับจับมือทำ ทีละคลิก พร้อมจุดตรวจสอบทุกขั้น
+>
+> 📖 ฉบับอ้างอิงเร็ว: **[docs/SETUP.md](docs/SETUP.md)**
+
+```powershell
+# 1) ติดตั้ง dependencies (ใช้สร้าง Rich Menu PNG)
+npm install
+
+# 2) สร้างโปรเจกต์ Supabase แล้วผูก + push schema
+npx supabase@latest login
+npx supabase@latest link --project-ref <PROJECT_REF>
+npx supabase@latest db push --remote
+
+# 3) รัน scripts/setup-family.sql ใน Supabase SQL Editor หนึ่งครั้ง
+#    จด invite_code ที่ได้
+
+# 4) ตั้ง secrets ของ Edge Functions
+copy supabase\.env.example supabase\.env
+#    แก้ค่าใน supabase\.env ให้ครบ
+npx supabase@latest secrets set --env-file supabase/.env
+npx supabase@latest functions deploy
+
+# 5) ตั้งค่า LIFF
+copy .env.example .env
+#    ใส่ LIFF_ID, SUPABASE_URL, LINE_CHANNEL_ACCESS_TOKEN
+npm run configure
+
+# 6) push ขึ้น GitHub → เปิด Pages (Source: GitHub Actions)
+#    workflow จะ deploy โฟลเดอร์ liff/ ให้อัตโนมัติ
+
+# 7) สร้าง Rich Menu (หรืออัปโหลด assets/richmenu.png ผ่าน OA Manager)
+npm run richmenu
+```
+
+หลัง deploy:
+
+1. ตั้ง **Webhook URL** ใน LINE Messaging API เป็น
+   `https://<PROJECT_REF>.supabase.co/functions/v1/line-webhook`
+2. ตั้ง **LIFF Endpoint URL** เป็น `https://<username>.github.io/<repo>/`
+3. เปิด `https://liff.line.me/<LIFF_ID>/` ใน LINE
+4. คนแรกกรอกรหัสเชิญ → เป็น admin, สมาชิกคนที่เหลือกรอกรหัสเดียวกัน
+5. ตั้ง Supabase Cron เรียก `reminders` (ดู [SETUP](docs/SETUP.md#8-ตั้งเวลาแจ้งเตือน))
+
+---
+
+## คำสั่งที่ใช้บ่อย
+
+| คำสั่ง | ทำอะไร |
+|---|---|
+| `npm run serve` | พรีวิว LIFF ที่ `http://localhost:5500` (ตรวจ UI เท่านั้น) |
+| `npm run configure` | เขียน `liff/js/config.js` จาก `.env` |
+| `npm run richmenu` | แปลง SVG → PNG และสร้าง Rich Menu ผ่าน LINE API |
+| `npm run richmenu -- --dry-run` | แค่สร้างไฟล์ PNG/JSON ไม่แตะ LINE |
+| `npm run check` | ตรวจ syntax JS, asset ใน HTML, JSON และไฟล์จำเป็น |
+| `npx supabase@latest db push --remote` | apply migrations ขึ้น cloud (ต้องมี `--remote`) |
+| `npx supabase@latest functions deploy --use-api` | deploy Edge Functions ทั้งหมด (ไม่ต้องใช้ Docker) |
+
+---
+
+## ความปลอดภัย
+
+- Edge Functions ใช้ **service_role key** ฝั่งเซิร์ฟเวอร์เท่านั้น ไม่ส่งไป LIFF
+- LIFF ทุกคำขอแนบ **LINE ID token** ซึ่งตรวจกับ LINE (`/oauth2/v2.1/verify`) ทุกครั้ง
+- เปิด RLS ทุกตารางและ **ไม่อนุญาต anon/authenticated** — LIFF ไม่คุย PostgREST ตรง
+- การเงินทุกจุดใช้ RPC แบบ atomic: ล็อกแถว debt, ตรวจสิทธิ์, ตรวจสถานะใน transaction เดียว
+- ต้องมีคนละคนกดยืนยันการชำระ (`responded_by <> requested_by`) — ป้องกัน self-confirm
+- Secrets อยู่ใน Supabase Secrets / Script Properties / `.env` ที่ถูก gitignore
+
+---
+
+## เอกสาร
+
+- **[docs/INSTALL.md](docs/INSTALL.md)** — คู่มือติดตั้งฉบับจับมือทำ (เริ่มที่นี่ถ้าเป็นครั้งแรก)
+- [docs/SETUP.md](docs/SETUP.md) — ติดตั้ง LINE, Supabase, LIFF, GitHub Pages, Rich Menu, Sheets, Cron
+- [docs/API.md](docs/API.md) — API actions, payloads, error codes, webhook commands
+- [docs/FLOWS.md](docs/FLOWS.md) — กติกาธุรกิจ, state machine, การคำนวณยอด
+- [docs/FLEX.md](docs/FLEX.md) — โทนสี, โครงสร้าง Flex, รายการ template
+- [docs/RUNBOOK.md](docs/RUNBOOK.md) — ดูแลระบบ, แก้ปัญหา, หมุน secret, backup
+
+---
+
+## ข้อจำกัดที่ตั้งใจไว้ (v1)
+
+- ไม่ใช้ Supabase Realtime — ใช้ refresh เมื่อกลับเข้าหน้า/กดโหลด เพื่อลดความซับซ้อนของ auth
+- ยังไม่มีระบบแนบสลิปอัปโหลด (schema มี `slip_path` เตรียมไว้)
+- ไม่มี push แบบ custom (ใช้ LINE push quota ของ OA)
+- Google Sheets เป็น mirror ทางเดียว ไม่สามารถแก้ข้อมูลจาก Sheets ได้
+- รองรับครอบครัวเดียวต่อการติดตั้ง (multi-family ใน schema แต่ยังไม่มี UI สร้างครอบครัว)

@@ -1,0 +1,125 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="2500" height="1686" viewBox="0 0 2500 1686">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#eef3fc"/>
+      <stop offset="0.55" stop-color="#e6edf9"/>
+      <stop offset="1" stop-color="#dde7f6"/>
+    </linearGradient>
+    <radialGradient id="glowA" cx="0.5" cy="0.5" r="0.5">
+      <stop offset="0" stop-color="#93c5fd" stop-opacity="0.55"/>
+      <stop offset="1" stop-color="#93c5fd" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="glowB" cx="0.5" cy="0.5" r="0.5">
+      <stop offset="0" stop-color="#fdba74" stop-opacity="0.45"/>
+      <stop offset="1" stop-color="#fdba74" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="g1" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#3b82f6"/>
+      <stop offset="0.55" stop-color="#2563eb"/>
+      <stop offset="1" stop-color="#1e40af"/>
+    </linearGradient>
+    <linearGradient id="g2" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#fb923c"/>
+      <stop offset="0.55" stop-color="#ea580c"/>
+      <stop offset="1" stop-color="#9a3412"/>
+    </linearGradient>
+    <linearGradient id="g3" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#34d399"/>
+      <stop offset="0.55" stop-color="#10b981"/>
+      <stop offset="1" stop-color="#047857"/>
+    </linearGradient>
+    <linearGradient id="g4" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#818cf8"/>
+      <stop offset="0.55" stop-color="#4f46e5"/>
+      <stop offset="1" stop-color="#3730a3"/>
+    </linearGradient>
+  </defs>
+
+  <rect width="2500" height="1686" fill="url(#bg)"/>
+  <circle cx="120" cy="90" r="520" fill="url(#glowA)"/>
+  <circle cx="2400" cy="1600" r="560" fill="url(#glowB)"/>
+
+  <!-- ================= 1. บันทึกธุรกรรม ================= -->
+  <g>
+    <rect x="32" y="32" width="1214" height="807" rx="46" fill="#0f172a" opacity="0.10"/>
+    <rect x="24" y="24" width="1214" height="807" rx="46" fill="url(#g1)"/>
+    <circle cx="1120" cy="160" r="150" fill="#ffffff" opacity="0.07"/>
+    <circle cx="1000" cy="700" r="200" fill="#ffffff" opacity="0.05"/>
+    <text x="100" y="110" font-family="'Noto Sans Thai','Leelawadee UI',Tahoma,sans-serif" font-size="30" font-weight="600" letter-spacing="3" fill="#dbeafe" opacity="0.9">สมุดบัญชีครอบครัว</text>
+    <circle cx="154" cy="272" r="84" fill="#ffffff" opacity="0.16" stroke="#ffffff" stroke-opacity="0.35" stroke-width="2"/>
+    <g transform="translate(154 272)" fill="none" stroke="#ffffff" stroke-width="9" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M-42 -52 H42 V50 L28 61 L14 50 L0 61 L-14 50 L-28 61 L-42 50 Z"/>
+      <path d="M-20 -22 H20 M-20 2 H20 M-20 26 H8"/>
+    </g>
+    <text x="268" y="252" font-family="'Noto Sans Thai','Leelawadee UI',Tahoma,sans-serif" font-size="92" font-weight="700" fill="#ffffff">บันทึกธุรกรรม</text>
+    <text x="270" y="330" font-family="'Noto Sans Thai','Leelawadee UI',Tahoma,sans-serif" font-size="42" font-weight="500" fill="#dbeafe">รายรับ – รายจ่าย ในไม่กี่วินาที</text>
+    <rect x="100" y="676" width="286" height="64" rx="32" fill="#ffffff" opacity="0.16"/>
+    <text x="243" y="718" text-anchor="middle" font-family="'Noto Sans Thai','Leelawadee UI',Tahoma,sans-serif" font-size="28" font-weight="600" fill="#ffffff">แตะเพื่อบันทึก</text>
+    <circle cx="1096" cy="708" r="42" fill="#ffffff" opacity="0.22"/>
+    <path d="M-14 0 H18 M4 -14 L18 0 L4 14" transform="translate(1096 708)" fill="none" stroke="#ffffff" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/>
+  </g>
+
+  <!-- ================= 2. หนี้สิน ================= -->
+  <g>
+    <rect x="1270" y="32" width="1214" height="807" rx="46" fill="#0f172a" opacity="0.10"/>
+    <rect x="1262" y="24" width="1214" height="807" rx="46" fill="url(#g2)"/>
+    <circle cx="2360" cy="160" r="150" fill="#ffffff" opacity="0.08"/>
+    <circle cx="2260" cy="700" r="200" fill="#ffffff" opacity="0.05"/>
+    <text x="1338" y="110" font-family="'Noto Sans Thai','Leelawadee UI',Tahoma,sans-serif" font-size="30" font-weight="600" letter-spacing="3" fill="#ffedd5" opacity="0.9">ใครติดใคร</text>
+    <circle cx="1392" cy="272" r="84" fill="#ffffff" opacity="0.16" stroke="#ffffff" stroke-opacity="0.35" stroke-width="2"/>
+    <g transform="translate(1392 272)" fill="none" stroke="#ffffff" stroke-width="9" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M-48 -16 H34 M20 -36 L42 -16 L20 4"/>
+      <path d="M48 24 H-34 M-20 4 L-42 24 L-20 44"/>
+    </g>
+    <text x="1506" y="252" font-family="'Noto Sans Thai','Leelawadee UI',Tahoma,sans-serif" font-size="92" font-weight="700" fill="#ffffff">หนี้สิน</text>
+    <text x="1508" y="330" font-family="'Noto Sans Thai','Leelawadee UI',Tahoma,sans-serif" font-size="42" font-weight="500" fill="#ffedd5">เขาติดเรา · เราติดเขา</text>
+    <rect x="1338" y="676" width="286" height="64" rx="32" fill="#ffffff" opacity="0.16"/>
+    <text x="1481" y="718" text-anchor="middle" font-family="'Noto Sans Thai','Leelawadee UI',Tahoma,sans-serif" font-size="28" font-weight="600" fill="#ffffff">ดูรายการหนี้</text>
+    <circle cx="2334" cy="708" r="42" fill="#ffffff" opacity="0.22"/>
+    <path d="M-14 0 H18 M4 -14 L18 0 L4 14" transform="translate(2334 708)" fill="none" stroke="#ffffff" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/>
+  </g>
+
+  <!-- ================= 3. สรุปยอดหนี้ ================= -->
+  <g>
+    <rect x="32" y="863" width="1214" height="807" rx="46" fill="#0f172a" opacity="0.10"/>
+    <rect x="24" y="855" width="1214" height="807" rx="46" fill="url(#g3)"/>
+    <circle cx="1120" cy="1000" r="150" fill="#ffffff" opacity="0.08"/>
+    <circle cx="980" cy="1540" r="200" fill="#ffffff" opacity="0.05"/>
+    <text x="100" y="941" font-family="'Noto Sans Thai','Leelawadee UI',Tahoma,sans-serif" font-size="30" font-weight="600" letter-spacing="3" fill="#d1fae5" opacity="0.92">ภาพรวมทั้งครอบครัว</text>
+    <circle cx="154" cy="1103" r="84" fill="#ffffff" opacity="0.16" stroke="#ffffff" stroke-opacity="0.35" stroke-width="2"/>
+    <g transform="translate(154 1103)">
+      <path d="M-52 54 H52" fill="none" stroke="#ffffff" stroke-width="8" stroke-linecap="round" opacity="0.85"/>
+      <rect x="-44" y="10" width="20" height="40" rx="5" fill="#ffffff" opacity="0.85"/>
+      <rect x="-11" y="-26" width="20" height="76" rx="5" fill="#ffffff"/>
+      <rect x="22" y="-4" width="20" height="54" rx="5" fill="#ffffff" opacity="0.9"/>
+    </g>
+    <text x="268" y="1083" font-family="'Noto Sans Thai','Leelawadee UI',Tahoma,sans-serif" font-size="92" font-weight="700" fill="#ffffff">สรุปยอดหนี้</text>
+    <text x="270" y="1161" font-family="'Noto Sans Thai','Leelawadee UI',Tahoma,sans-serif" font-size="42" font-weight="500" fill="#d1fae5">ยอดสุทธิและยอดค้างทั้งหมด</text>
+    <rect x="100" y="1507" width="286" height="64" rx="32" fill="#ffffff" opacity="0.16"/>
+    <text x="243" y="1549" text-anchor="middle" font-family="'Noto Sans Thai','Leelawadee UI',Tahoma,sans-serif" font-size="28" font-weight="600" fill="#ffffff">ดูสรุปทันที</text>
+    <circle cx="1096" cy="1539" r="42" fill="#ffffff" opacity="0.22"/>
+    <path d="M-14 0 H18 M4 -14 L18 0 L4 14" transform="translate(1096 1539)" fill="none" stroke="#ffffff" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/>
+  </g>
+
+  <!-- ================= 4. Dashboard ================= -->
+  <g>
+    <rect x="1270" y="863" width="1214" height="807" rx="46" fill="#0f172a" opacity="0.10"/>
+    <rect x="1262" y="855" width="1214" height="807" rx="46" fill="url(#g4)"/>
+    <circle cx="2360" cy="1000" r="150" fill="#ffffff" opacity="0.08"/>
+    <circle cx="2260" cy="1540" r="200" fill="#ffffff" opacity="0.05"/>
+    <text x="1338" y="941" font-family="'Noto Sans Thai','Leelawadee UI',Tahoma,sans-serif" font-size="30" font-weight="600" letter-spacing="3" fill="#e0e7ff" opacity="0.92">แดชบอร์ด</text>
+    <circle cx="1392" cy="1103" r="84" fill="#ffffff" opacity="0.16" stroke="#ffffff" stroke-opacity="0.35" stroke-width="2"/>
+    <g transform="translate(1392 1103)">
+      <rect x="-46" y="-46" width="36" height="36" rx="9" fill="#ffffff"/>
+      <rect x="10" y="-46" width="36" height="36" rx="9" fill="#ffffff" opacity="0.72"/>
+      <rect x="-46" y="10" width="36" height="36" rx="9" fill="#ffffff" opacity="0.72"/>
+      <rect x="10" y="10" width="36" height="36" rx="9" fill="#ffffff"/>
+    </g>
+    <text x="1506" y="1083" font-family="'Noto Sans Thai','Leelawadee UI',Tahoma,sans-serif" font-size="92" font-weight="700" fill="#ffffff">Dashboard</text>
+    <text x="1508" y="1161" font-family="'Noto Sans Thai','Leelawadee UI',Tahoma,sans-serif" font-size="42" font-weight="500" fill="#e0e7ff">กราฟและภาพรวมของคุณ</text>
+    <rect x="1338" y="1507" width="286" height="64" rx="32" fill="#ffffff" opacity="0.16"/>
+    <text x="1481" y="1549" text-anchor="middle" font-family="'Noto Sans Thai','Leelawadee UI',Tahoma,sans-serif" font-size="28" font-weight="600" fill="#ffffff">เปิดแดชบอร์ด</text>
+    <circle cx="2334" cy="1539" r="42" fill="#ffffff" opacity="0.22"/>
+    <path d="M-14 0 H18 M4 -14 L18 0 L4 14" transform="translate(2334 1539)" fill="none" stroke="#ffffff" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/>
+  </g>
+</svg>

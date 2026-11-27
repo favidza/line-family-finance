@@ -1,0 +1,64 @@
+{
+  "size": {
+    "width": 2500,
+    "height": 1686
+  },
+  "selected": true,
+  "name": "Family Finance Menu",
+  "chatBarText": "เมนูครอบครัว",
+  "areas": [
+    {
+      "bounds": {
+        "x": 0,
+        "y": 0,
+        "width": 1250,
+        "height": 843
+      },
+      "action": {
+        "type": "uri",
+        "label": "บันทึกธุรกรรม",
+        "uri": "https://liff.line.me/0000000000-DRYRUN/tx.html"
+      }
+    },
+    {
+      "bounds": {
+        "x": 1250,
+        "y": 0,
+        "width": 1250,
+        "height": 843
+      },
+      "action": {
+        "type": "uri",
+        "label": "หนี้สิน",
+        "uri": "https://liff.line.me/0000000000-DRYRUN/debts.html"
+      }
+    },
+    {
+      "bounds": {
+        "x": 0,
+        "y": 843,
+        "width": 1250,
+        "height": 843
+      },
+      "action": {
+        "type": "postback",
+        "label": "สรุปยอดหนี้",
+        "data": "act=summary",
+        "displayText": "สรุปยอดหนี้"
+      }
+    },
+    {
+      "bounds": {
+        "x": 1250,
+        "y": 843,
+        "width": 1250,
+        "height": 843
+      },
+      "action": {
+        "type": "uri",
+        "label": "Dashboard",
+        "uri": "https://liff.line.me/0000000000-DRYRUN/index.html"
+      }
+    }
+  ]
+}

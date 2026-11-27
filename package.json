@@ -1,0 +1,16 @@
+{
+  "name": "line-family-finance",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "LINE LIFF + Supabase family finance and two-sided debt tracker",
+  "scripts": {
+    "serve": "node scripts/serve-liff.mjs",
+    "configure": "node --env-file-if-exists=.env scripts/configure.mjs",
+    "richmenu": "node --env-file-if-exists=.env scripts/deploy-richmenu.mjs",
+    "check": "node scripts/check.mjs"
+  },
+  "devDependencies": {
+    "sharp": "^0.33.5"
+  }
+}
