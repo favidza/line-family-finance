@@ -67,7 +67,7 @@ const values: Record<string, string> = {
 Add to `package.json` scripts:
 
 ```json
-"test:functions": "node --experimental-strip-types --test tests/functions"
+"test:functions": "node --experimental-strip-types --test \"tests/functions/**/*.test.ts\""
 ```
 
 - [ ] **Step 2: Write the failing invariant test**
@@ -247,10 +247,11 @@ git commit -m "feat(chat): parse natural Thai transactions and guess categories"
 
 **Files:**
 - Create: `tests/functions/undo.test.ts`
+- Modify: `tests/functions/flex.test.ts`
 - Modify: `supabase/functions/line-webhook/index.ts`
 
 **Interfaces:**
-- Consumes: `parseText`, `guessCategoryId`, `flexReceipt(tx, { undo: true })`.
+- Consumes: `parseText`, `guessCategoryId`, `flexReceipt(tx, { undo: true, saveRule: true })`.
 - Produces: `canUndo(createdAt: string, now?: number): boolean` exported from `_shared/util.ts` (used by the webhook handler and tested directly).
 
 - [ ] **Step 1: Write the failing undo-window test**
@@ -273,7 +274,11 @@ test("blocks undo at five minutes", () => {
 Run: `npm run test:functions`
 Expected: FAIL because `canUndo` is not exported.
 
-- [ ] **Step 3: Implement `canUndo` and direct save**
+- [ ] **Step 3: Pin the receipt button behavior**
+
+Task 1's reviewer found the `flexReceipt` options are not pinned. Extend `tests/functions/flex.test.ts` with a focused assertion: a bare receipt must not contain `act=tx_undo` or `act=rule_save`; a receipt with `{ undo: true, saveRule: true }` must contain postback buttons whose `action.data` is `act=tx_undo&id=<id>` and `act=rule_save&id=<id>`. Run the test and confirm it passes before continuing (it should, because Task 1 already implemented the buttons).
+
+- [ ] **Step 4: Implement `canUndo` and direct save**
 
 Add to `_shared/util.ts`:
 
@@ -302,7 +307,7 @@ Load the family categories once per text event, resolve `categoryId = rule?.cate
 
 Also direct-save the exact-rule shortcut (`default_amount`) with the same receipt + undo, instead of the pending card.
 
-- [ ] **Step 4: Add the `tx_undo` postback**
+- [ ] **Step 5: Add the `tx_undo` postback**
 
 In `handlePostback`, add:
 
@@ -317,19 +322,19 @@ if (act === "tx_undo") {
 
 Do not accept a transaction id without also filtering `member_id = member.id`.
 
-- [ ] **Step 5: Add the `rule_save` postback**
+- [ ] **Step 6: Add the `rule_save` postback**
 
 The tx confirmation card is gone, so `act=pend_save` alone would make the `rules` table unreachable. Add `act=rule_save`: load the transaction by `id` and `member_id`, then `upsert` a rule with `keyword = tx.note`, `intent = "tx"`, `tx_type`, `category_id`, `account`, and `default_amount = tx.amount` (skip when `note` is empty or longer than 60 chars). Reply `จำคำนี้แล้ว ✅`. Keep `pend_save` working for legacy cards.
 
-- [ ] **Step 6: Run tests and confirm they pass**
+- [ ] **Step 7: Run tests and confirm they pass**
 
 Run: `npm run test:functions`
-Expected: PASS, including the undo window tests.
+Expected: PASS, including the undo window and receipt-button tests.
 
-- [ ] **Step 7: Commit**
+- [ ] **Step 8: Commit**
 
 ```bash
-git add tests/functions/undo.test.ts supabase/functions/_shared/util.ts supabase/functions/line-webhook/index.ts
+git add tests/functions/undo.test.ts tests/functions/flex.test.ts supabase/functions/_shared/util.ts supabase/functions/line-webhook/index.ts
 git commit -m "feat(chat): save transactions immediately with five-minute undo"
 ```
 
