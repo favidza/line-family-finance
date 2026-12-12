@@ -61,10 +61,6 @@ function separator(): J {
   return { type: "separator", margin: "md", color: C.line };
 }
 
-function dashedSeparator(): J {
-  return { type: "separator", margin: "md", color: C.line, style: "dashed" };
-}
-
 function chip(text: string, bg: string, color = C.white, outline?: string): J {
   const box: J = {
     type: "box",
@@ -87,7 +83,6 @@ function chip(text: string, bg: string, color = C.white, outline?: string): J {
 function chipRow(left: J[], rightText?: string, rightColor = C.muted): J {
   const contents: J[] = [...left];
   if (rightText) {
-    contents.push({ type: "spacer", size: "sm" });
     contents.push(t(rightText, { size: "xs", color: rightColor, align: "end", flex: 1, weight: "bold" }));
   }
   return { type: "box", layout: "horizontal", contents };
@@ -306,7 +301,7 @@ export function flexSummary(s: Summary, name?: string): J {
         },
       ],
     },
-    dashedSeparator(),
+    separator(),
     {
       type: "box",
       layout: "horizontal",
@@ -413,7 +408,7 @@ export function flexDebtCreated(opts: {
         row("รายการ", opts.title || "ไม่ระบุ"),
         row("ครบกำหนด", opts.dueDate ? formatThaiDate(opts.dueDate) : "ไม่กำหนด"),
         row("ยอดรวมกับ " + opts.actorName, money(opts.totalWithActor), { weight: "bold" }),
-        dashedSeparator(),
+        separator(),
         t("หากไม่ใช่รายการนี้ กดโต้แย้งเพื่อแจ้งคู่กรณีได้เลย", {
           size: "xs",
           color: C.muted,
@@ -480,7 +475,7 @@ export function flexSettlementRequest(opts: {
         }),
         row("คงเหลือตอนนี้", money(opts.balance)),
         row("หลังยืนยัน", money(opts.balanceAfter), { color: C.income, weight: "bold" }),
-        dashedSeparator(),
+        separator(),
         row("รายการ", opts.title || "ไม่ระบุ"),
         ...(opts.note ? [t(`หมายเหตุ: ${truncated(opts.note, 120)}`, { size: "xs", color: C.muted, wrap: true })] : []),
       ],
@@ -592,7 +587,7 @@ export function flexDeleteRequest(opts: {
       body: [
         row("ผู้ขอ", opts.actorName),
         row("เหตุผล", opts.reason || "ไม่ระบุ"),
-        dashedSeparator(),
+        separator(),
         t("อนุมัติแล้วรายการจะถูกซ่อนจากยอดรวม แต่ยังเก็บในประวัติเพื่อตรวจย้อนหลัง", {
           size: "xs",
           color: C.muted,
@@ -682,7 +677,7 @@ export function flexDisputeNotice(opts: {
       body: [
         row("ผู้โต้แย้ง", opts.actorName),
         row("เหตุผล", opts.reason || "ไม่ระบุ"),
-        dashedSeparator(),
+        separator(),
         t("รายการนี้ถูกพักไว้ชั่วคราว หัวหน้าครอบครัวจะเข้ามาตรวจสอบ", {
           size: "xs",
           color: C.muted,
@@ -809,7 +804,7 @@ export function flexReceipt(tx: {
   note?: string | null;
   tx_date: string;
   created_at?: string;
-}): J {
+}, opts: { undo?: boolean; saveRule?: boolean } = {}): J {
   const isIncome = tx.type === "income";
   const color = isIncome ? C.income : C.expense;
   const tint = isIncome ? C.incomeTint : C.expenseTint;
@@ -830,7 +825,7 @@ export function flexReceipt(tx: {
         row("หมวด", tx.category_name || "ไม่ระบุ"),
         row("ช่องทาง", tx.account || "ไม่ระบุ"),
         row("หมายเหตุ", tx.note || "-"),
-        dashedSeparator(),
+        separator(),
         row("วันที่", formatThaiDate(tx.tx_date)),
       ],
       footer: [
@@ -850,6 +845,20 @@ export function flexReceipt(tx: {
             btn("ดูรายการ", { type: "uri", uri: liffUrl("index.html") }, { color, flex: 1 }),
           ],
         },
+        ...(opts.undo
+          ? [btn("ยกเลิก (5 นาที)", {
+            type: "postback",
+            data: `act=tx_undo&id=${tx.id}`,
+            displayText: "ยกเลิกรายการ",
+          }, { style: "link" })]
+          : []),
+        ...(opts.saveRule
+          ? [btn("จำคำนี้", {
+            type: "postback",
+            data: `act=rule_save&id=${tx.id}`,
+            displayText: "จำคำนี้",
+          }, { style: "link" })]
+          : []),
       ],
     }),
   );
@@ -918,7 +927,7 @@ export function flexConfirmPending(p: PendingPayload, pendingId: string): J {
       ],
       body: [
         ...rows,
-        dashedSeparator(),
+        separator(),
         t(`ข้อความเดิม: “${truncated(p.source_text, 100)}”`, { size: "xs", color: C.muted, wrap: true }),
       ],
       footer: [

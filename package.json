@@ -8,7 +8,8 @@
     "serve": "node scripts/serve-liff.mjs",
     "configure": "node --env-file-if-exists=.env scripts/configure.mjs",
     "richmenu": "node --env-file-if-exists=.env scripts/deploy-richmenu.mjs",
-    "check": "node scripts/check.mjs"
+    "check": "node scripts/check.mjs",
+    "test:functions": "node --experimental-strip-types --test \"tests/functions/**/*.test.ts\""
   },
   "devDependencies": {
     "sharp": "^0.33.5"
