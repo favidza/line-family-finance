@@ -532,6 +532,7 @@ async function handlePostback(sb: Sb, member: Member, data: string, replyToken: 
       .select("id, created_at")
       .eq("id", p.id)
       .eq("member_id", member.id)
+      .eq("source", "chat")
       .is("deleted_at", null)
       .maybeSingle();
 
