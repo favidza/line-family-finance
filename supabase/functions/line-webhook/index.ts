@@ -1,6 +1,7 @@
 import { db } from "../_shared/db.ts";
 import { chatSurface, type ChatSurface } from "../_shared/chat-policy.ts";
-import { liffUrl } from "../_shared/env.ts";
+import { diagAuthorized } from "../_shared/diag.ts";
+import { env, liffUrl } from "../_shared/env.ts";
 import {
   flexConfirmPending,
   flexDebtCreated,
@@ -22,7 +23,7 @@ import { pushMessage, replyMessage, textMessage, verifySignature } from "../_sha
 import { guessCategoryId, type Category } from "../_shared/categorize.ts";
 import { findMemberByName, parseText } from "../_shared/parse.ts";
 import type { Member, PendingPayload } from "../_shared/types.ts";
-import { bangkokToday, canUndo, formatThaiDate, log, money, parsePostback } from "../_shared/util.ts";
+import { bangkokToday, canUndo, formatThaiDate, jsonResponse, log, money, parsePostback } from "../_shared/util.ts";
 
 type Sb = ReturnType<typeof db>;
 
@@ -858,8 +859,82 @@ async function handleEvent(sb: Sb, ev: any): Promise<void> {
   }
 }
 
+// ------------------------------------------------------------
+// diagnostics (GET ?diag=1 — guarded, never echoes secret values)
+// ------------------------------------------------------------
+
+/** True when the env var resolves to a non-empty value (missing vars report false, never throw). */
+function envHas(read: () => string): boolean {
+  try {
+    return read().length > 0;
+  } catch {
+    return false;
+  }
+}
+
+type LineInfo = { ok: boolean; status?: number; displayName?: string };
+
+/** LINE bot info: only `ok`, HTTP `status`, and `displayName` are reported. */
+async function diagLineInfo(): Promise<LineInfo> {
+  try {
+    const res = await fetch("https://api.line.me/v2/bot/info", {
+      headers: { Authorization: `Bearer ${env.lineAccessToken}` },
+    });
+    if (!res.ok) return { ok: false, status: res.status };
+    const data = await res.json() as { displayName?: string };
+    return { ok: true, status: res.status, displayName: data.displayName };
+  } catch (e) {
+    log("diag-line", e);
+    return { ok: false };
+  }
+}
+
+/** Health report: env presence booleans, DB ping, LINE bot info, and the 24h webhook_events count. */
+async function diagReport(): Promise<Record<string, unknown>> {
+  let dbOk = false;
+  let webhookEvents24h: number | null = null;
+
+  try {
+    const sb = db();
+    const { error } = await sb.from("families").select("id").limit(1);
+    dbOk = !error;
+
+    const since = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
+    const { count, error: countError } = await sb.from("webhook_events")
+      .select("event_id", { count: "exact", head: true })
+      .gte("received_at", since);
+    if (!countError) webhookEvents24h = count ?? 0;
+  } catch (e) {
+    log("diag-db", e);
+  }
+
+  return {
+    env: {
+      SUPABASE_URL: envHas(() => env.supabaseUrl),
+      SUPABASE_SERVICE_ROLE_KEY: envHas(() => env.serviceRoleKey),
+      LINE_CHANNEL_SECRET: envHas(() => env.lineChannelSecret),
+      LINE_CHANNEL_ACCESS_TOKEN: envHas(() => env.lineAccessToken),
+      LIFF_ID: envHas(() => env.liffId),
+    },
+    db: { ok: dbOk },
+    line: await diagLineInfo(),
+    webhookEvents24h,
+  };
+}
+
 Deno.serve(async (req) => {
-  if (req.method === "GET") return new Response("line-webhook ok", { status: 200 });
+  if (req.method === "GET") {
+    const url = new URL(req.url);
+    if (url.searchParams.get("diag") === "1") {
+      const ok = diagAuthorized(req.headers.get("x-diag-secret"), {
+        cron: env.cronSecret,
+        mirror: env.mirrorSecret,
+      });
+      if (!ok) return new Response("forbidden", { status: 403 });
+      return jsonResponse(await diagReport());
+    }
+    return new Response("line-webhook ok", { status: 200 });
+  }
 
   if (req.method !== "POST") {
     return new Response("method not allowed", { status: 405 });
