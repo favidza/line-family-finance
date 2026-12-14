@@ -18,9 +18,10 @@ import {
   flexWelcome,
 } from "../_shared/flex.ts";
 import { pushMessage, replyMessage, textMessage, verifySignature } from "../_shared/line.ts";
+import { guessCategoryId, type Category } from "../_shared/categorize.ts";
 import { findMemberByName, parseText } from "../_shared/parse.ts";
 import type { Member, PendingPayload } from "../_shared/types.ts";
-import { bangkokToday, formatThaiDate, log, money, parsePostback } from "../_shared/util.ts";
+import { bangkokToday, canUndo, formatThaiDate, log, money, parsePostback } from "../_shared/util.ts";
 
 type Sb = ReturnType<typeof db>;
 
@@ -66,10 +67,66 @@ async function notify(
   if (messages.length) await pushMessage(member.line_user_id, messages);
 }
 
-async function categoryName(sb: Sb, id: string | null): Promise<string> {
-  if (!id) return "ไม่ระบุ";
-  const { data } = await sb.from("categories").select("name").eq("id", id).maybeSingle();
-  return data?.name ?? "ไม่ระบุ";
+async function getFamilyCategories(sb: Sb, familyId: string): Promise<Category[]> {
+  const { data } = await sb.from("categories").select("id, name, type")
+    .eq("family_id", familyId).order("sort_order");
+  return (data as Category[]) ?? [];
+}
+
+type ChatTx = {
+  txType: "income" | "expense";
+  amount: number;
+  note: string;
+  account: string | null;
+  date: string;
+  categoryId: string | null;
+};
+
+/** Insert a chat transaction immediately. Returns the saved row (with categories(name)) or null. */
+async function saveChatTx(sb: Sb, member: Member, tx: ChatTx): Promise<Record<string, any> | null> {
+  if (!Number.isFinite(tx.amount) || tx.amount <= 0 || tx.amount > 1_000_000) return null;
+
+  const { data, error } = await sb.from("transactions").insert({
+    family_id: member.family_id,
+    member_id: member.id,
+    type: tx.txType,
+    amount: tx.amount,
+    category_id: tx.categoryId,
+    account: tx.account,
+    note: tx.note,
+    tx_date: tx.date,
+    source: "chat",
+  }).select("*, categories(name)").single();
+
+  if (error || !data) return null;
+  return data as Record<string, any>;
+}
+
+/** Direct-save a chat transaction and reply with the undoable receipt. Never returns silently. */
+async function saveChatTxAndReply(
+  sb: Sb,
+  member: Member,
+  tx: ChatTx,
+  replyToken: string,
+): Promise<void> {
+  const row = await saveChatTx(sb, member, tx);
+  if (!row) {
+    await replyMessage(replyToken, [textMessage("บันทึกไม่สำเร็จ กรุณาลองใหม่")]);
+    return;
+  }
+
+  await replyMessage(replyToken, [
+    flexReceipt({
+      id: row.id,
+      type: row.type,
+      amount: Number(row.amount),
+      category_name: row.categories?.name ?? "ไม่ระบุ",
+      account: row.account,
+      note: row.note,
+      tx_date: row.tx_date,
+      created_at: row.created_at,
+    }, { undo: true, saveRule: true }),
+  ]);
 }
 
 async function createPending(
@@ -100,23 +157,26 @@ async function createPending(
 async function handleText(sb: Sb, member: Member, text: string, replyToken: string): Promise<void> {
   const members = await getMembers(sb, member.family_id);
 
+  // Family categories are loaded at most once per text event.
+  let categories: Category[] | null = null;
+  const loadCategories = async (): Promise<Category[]> => {
+    categories ??= await getFamilyCategories(sb, member.family_id);
+    return categories;
+  };
+
   // 1) saved shortcut with default amount, e.g. "กาแฟ"
   const { data: exactRule } = await sb.from("rules").select("*")
     .eq("member_id", member.id).eq("keyword", text).maybeSingle();
 
   if (exactRule?.default_amount) {
-    const cat = await categoryName(sb, exactRule.category_id);
-    await createPending(sb, member, {
-      kind: "tx",
-      tx_type: exactRule.tx_type ?? "expense",
+    const note = exactRule.keyword || "ไม่ระบุ";
+    await saveChatTxAndReply(sb, member, {
+      txType: exactRule.tx_type ?? "expense",
       amount: Number(exactRule.default_amount),
-      note: exactRule.keyword,
-      category_id: exactRule.category_id,
-      category_name: cat,
-      account: exactRule.account,
-      tx_date: bangkokToday(),
-      keyword: exactRule.keyword,
-      source_text: text,
+      note,
+      account: exactRule.account ?? null,
+      date: bangkokToday(),
+      categoryId: exactRule.category_id ?? guessCategoryId(note, await loadCategories()),
     }, replyToken);
     return;
   }
@@ -191,19 +251,15 @@ async function handleText(sb: Sb, member: Member, text: string, replyToken: stri
   if (parsed.kind === "tx") {
     const { data: rule } = await sb.from("rules").select("*")
       .eq("member_id", member.id).eq("keyword", parsed.keyword).maybeSingle();
-    const cat = await categoryName(sb, rule?.category_id ?? null);
+    const note = parsed.note || parsed.keyword || "ไม่ระบุ";
 
-    await createPending(sb, member, {
-      kind: "tx",
-      tx_type: parsed.txType,
+    await saveChatTxAndReply(sb, member, {
+      txType: parsed.txType,
       amount: parsed.amount,
-      note: parsed.note || parsed.keyword || "ไม่ระบุ",
-      category_id: rule?.category_id ?? null,
-      category_name: cat,
-      account: rule?.account ?? null,
-      tx_date: bangkokToday(),
-      keyword: parsed.keyword || parsed.note,
-      source_text: text,
+      note,
+      account: parsed.account ?? rule?.account ?? null,
+      date: parsed.date,
+      categoryId: rule?.category_id ?? guessCategoryId(note, await loadCategories()),
     }, replyToken);
     return;
   }
@@ -468,6 +524,74 @@ async function handlePostback(sb: Sb, member: Member, data: string, replyToken: 
   if (act.startsWith("pend_")) {
     const mode = act === "pend_ok" ? "ok" : act === "pend_save" ? "save" : "no";
     await handlePending(sb, member, p.id, mode, replyToken);
+    return;
+  }
+
+  if (act === "tx_undo") {
+    const { data: tx } = await sb.from("transactions")
+      .select("id, created_at")
+      .eq("id", p.id)
+      .eq("member_id", member.id)
+      .is("deleted_at", null)
+      .maybeSingle();
+
+    if (!tx) {
+      await replyMessage(replyToken, [textMessage("ไม่พบรายการนี้ หรือถูกลบไปแล้ว")]);
+      return;
+    }
+    if (!canUndo(tx.created_at)) {
+      await replyMessage(replyToken, [textMessage("ยกเลิกได้ภายใน 5 นาทีหลังบันทึกเท่านั้น")]);
+      return;
+    }
+
+    const { error } = await sb.from("transactions")
+      .update({ deleted_at: new Date().toISOString() })
+      .eq("id", p.id)
+      .eq("member_id", member.id)
+      .is("deleted_at", null);
+
+    if (error) {
+      await replyMessage(replyToken, [textMessage("ยกเลิกไม่สำเร็จ กรุณาลองใหม่")]);
+      return;
+    }
+    await replyMessage(replyToken, [textMessage("ยกเลิกแล้ว ✅")]);
+    return;
+  }
+
+  if (act === "rule_save") {
+    const { data: tx } = await sb.from("transactions")
+      .select("id, type, amount, note, category_id, account")
+      .eq("id", p.id)
+      .eq("member_id", member.id)
+      .is("deleted_at", null)
+      .maybeSingle();
+
+    if (!tx) {
+      await replyMessage(replyToken, [textMessage("ไม่พบรายการนี้ หรือถูกลบไปแล้ว")]);
+      return;
+    }
+
+    const note = String(tx.note ?? "").trim();
+    if (!note || note.length > 60) {
+      await replyMessage(replyToken, [textMessage("หมายเหตุต้องไม่ว่างและยาวไม่เกิน 60 ตัวอักษร จึงจะจำคำได้")]);
+      return;
+    }
+
+    const { error } = await sb.from("rules").upsert({
+      member_id: member.id,
+      keyword: note,
+      intent: "tx",
+      tx_type: tx.type,
+      category_id: tx.category_id,
+      account: tx.account,
+      default_amount: tx.amount,
+    }, { onConflict: "member_id,keyword" });
+
+    if (error) {
+      await replyMessage(replyToken, [textMessage("จำคำนี้ไม่สำเร็จ กรุณาลองใหม่")]);
+      return;
+    }
+    await replyMessage(replyToken, [textMessage("จำคำนี้แล้ว ✅")]);
     return;
   }
 

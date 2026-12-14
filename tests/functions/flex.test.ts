@@ -291,6 +291,19 @@ function walk(node: any, path: string, errors: string[]) {
   for (const [key, value] of Object.entries(node)) walk(value, `${path}.${key}`, errors);
 }
 
+function postbackData(node: any, out: string[] = []): string[] {
+  if (!node || typeof node !== "object") return out;
+  if (Array.isArray(node)) {
+    for (const child of node) postbackData(child, out);
+    return out;
+  }
+  if (node.type === "button" && node.action?.type === "postback") {
+    out.push(String(node.action.data ?? ""));
+  }
+  for (const value of Object.values(node)) postbackData(value, out);
+  return out;
+}
+
 test("every Flex payload satisfies the LINE validation invariants", () => {
   const errors: string[] = [];
 
@@ -308,4 +321,22 @@ test("every Flex payload satisfies the LINE validation invariants", () => {
   }
 
   assert.equal(errors.length, 0, "Invalid Flex payloads:\n" + errors.join("\n"));
+});
+
+test("receipt undo and save-rule buttons only appear when requested", () => {
+  const bare = postbackData(flexReceipt(receiptTx));
+  assert.equal(bare.includes(`act=tx_undo&id=${receiptTx.id}`), false, "bare receipt must not offer undo");
+  assert.equal(bare.includes(`act=rule_save&id=${receiptTx.id}`), false, "bare receipt must not offer save-rule");
+
+  const withActions = postbackData(flexReceipt(receiptTx, { undo: true, saveRule: true }));
+  assert.equal(
+    withActions.includes(`act=tx_undo&id=${receiptTx.id}`),
+    true,
+    `expected act=tx_undo button, got ${JSON.stringify(withActions)}`,
+  );
+  assert.equal(
+    withActions.includes(`act=rule_save&id=${receiptTx.id}`),
+    true,
+    `expected act=rule_save button, got ${JSON.stringify(withActions)}`,
+  );
 });

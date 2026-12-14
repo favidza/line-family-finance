@@ -100,6 +100,14 @@ export function truncated(value: string, max: number): string {
   return s.length > max ? s.slice(0, max - 1) + "…" : s;
 }
 
+// Undo window for chat transactions saved directly (5 minutes).
+export const UNDO_WINDOW_MS = 5 * 60 * 1000;
+
+export function canUndo(createdAt: string, now = Date.now()): boolean {
+  const created = new Date(createdAt).getTime();
+  return Number.isFinite(created) && now - created < UNDO_WINDOW_MS;
+}
+
 export function log(scope: string, error: unknown): void {
   console.error(`[${scope}]`, error instanceof Error ? error.message : error);
 }
