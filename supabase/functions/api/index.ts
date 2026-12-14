@@ -75,6 +75,36 @@ async function totalBetween(sb: Sb, a: string, b: string): Promise<number> {
   return (data ?? []).reduce((sum: number, row: { balance: number | string }) => sum + Number(row.balance), 0);
 }
 
+// Pre-RPC bootstrap: six parallel queries, same shape as fn_bootstrap.
+async function bootstrapFallback(sb: Sb, me: Member): Promise<Record<string, unknown>> {
+  const [familyRes, membersRes, categoriesRes, summaryRes, unreadRes, notifRes] = await Promise.all([
+    sb.from("families").select("id, name, invite_code").eq("id", me.family_id).single(),
+    sb.from("members").select("id, display_name, picture_url, role, status")
+      .eq("family_id", me.family_id).order("created_at"),
+    sb.from("categories").select("*").eq("family_id", me.family_id).order("sort_order"),
+    sb.rpc("fn_summary", { p_member: me.id }),
+    sb.from("notifications").select("id", { count: "exact", head: true })
+      .eq("member_id", me.id).is("read_at", null),
+    sb.from("notifications").select("*").eq("member_id", me.id)
+      .order("created_at", { ascending: false }).limit(20),
+  ]);
+
+  const family = familyRes.data ?? null;
+  if (family && me.role !== "admin") delete (family as Record<string, unknown>).invite_code;
+
+  return {
+    member: me,
+    family,
+    members: membersRes.data ?? [],
+    categories: categoriesRes.data ?? [],
+    summary: summaryRes.data ?? null,
+    unread: unreadRes.count ?? 0,
+    notifications: notifRes.data ?? [],
+    today: bangkokToday(),
+    recent_transactions: [],
+  };
+}
+
 async function notify(
   sb: Sb,
   member: Member | null,
@@ -170,31 +200,10 @@ Deno.serve(async (req) => {
       // bootstrap
       // ------------------------------------------------------------
       case "bootstrap": {
-        const [familyRes, membersRes, categoriesRes, summaryRes, unreadRes, notifRes] = await Promise.all([
-          sb.from("families").select("id, name, invite_code").eq("id", me.family_id).single(),
-          sb.from("members").select("id, display_name, picture_url, role, status")
-            .eq("family_id", me.family_id).order("created_at"),
-          sb.from("categories").select("*").eq("family_id", me.family_id).order("sort_order"),
-          sb.rpc("fn_summary", { p_member: me.id }),
-          sb.from("notifications").select("id", { count: "exact", head: true })
-            .eq("member_id", me.id).is("read_at", null),
-          sb.from("notifications").select("*").eq("member_id", me.id)
-            .order("created_at", { ascending: false }).limit(20),
-        ]);
-
-        const family = familyRes.data ?? null;
-        if (family && me.role !== "admin") delete (family as Record<string, unknown>).invite_code;
-
-        return ok({
-          member: me,
-          family,
-          members: membersRes.data ?? [],
-          categories: categoriesRes.data ?? [],
-          summary: summaryRes.data ?? null,
-          unread: unreadRes.count ?? 0,
-          notifications: notifRes.data ?? [],
-          today: bangkokToday(),
-        });
+        const boot = await sb.rpc("fn_bootstrap", { p_member: me.id });
+        if (!boot.error && boot.data) return ok(boot.data);
+        log("bootstrap", boot.error ?? "fn_bootstrap returned no data");
+        return ok(await bootstrapFallback(sb, me));
       }
 
       // ------------------------------------------------------------
