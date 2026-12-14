@@ -27,8 +27,9 @@ export async function verifySignature(rawBody: string, signature: string | null)
   return safeEqual(expected, signature);
 }
 
-export async function replyMessage(replyToken: string, messages: unknown[]): Promise<void> {
-  if (!messages.length) return;
+/** Reply to an event. Returns true on 2xx, false otherwise (body still logged). */
+export async function replyMessage(replyToken: string, messages: unknown[]): Promise<boolean> {
+  if (!messages.length) return false;
   const res = await fetch(`${LINE_API}/reply`, {
     method: "POST",
     headers: {
@@ -39,7 +40,9 @@ export async function replyMessage(replyToken: string, messages: unknown[]): Pro
   });
   if (!res.ok) {
     console.error("[line] reply failed", res.status, await res.text());
+    return false;
   }
+  return true;
 }
 
 export async function pushMessage(to: string, messages: unknown[]): Promise<boolean> {

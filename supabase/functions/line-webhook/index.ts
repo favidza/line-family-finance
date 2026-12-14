@@ -1,4 +1,5 @@
 import { db } from "../_shared/db.ts";
+import { chatSurface, type ChatSurface } from "../_shared/chat-policy.ts";
 import { liffUrl } from "../_shared/env.ts";
 import {
   flexConfirmPending,
@@ -24,6 +25,66 @@ import type { Member, PendingPayload } from "../_shared/types.ts";
 import { bangkokToday, canUndo, formatThaiDate, log, money, parsePostback } from "../_shared/util.ts";
 
 type Sb = ReturnType<typeof db>;
+
+/** A bound delivery decision — every user-facing message goes through `deliver`. */
+type Send = (messages: unknown[]) => Promise<void>;
+
+/** The chat an event came from: group/room id, or the user id for 1:1. */
+function eventTarget(ev: any): string | null {
+  if (ev.source?.type === "group") return ev.source.groupId ?? null;
+  if (ev.source?.type === "room") return ev.source.roomId ?? null;
+  return ev.source?.userId ?? null;
+}
+
+/** Reply to the event; when the reply fails (expired or already-used token), push to the same target. */
+async function respond(replyToken: string, target: string | null, messages: unknown[]): Promise<boolean> {
+  if (!messages.length) return false;
+  if (replyToken) {
+    try {
+      if (await replyMessage(replyToken, messages)) return true;
+    } catch (e) {
+      log("respond-reply", e);
+    }
+  }
+  if (!target) return false;
+  try {
+    return await pushMessage(target, messages);
+  } catch (e) {
+    log("respond-push", e);
+    return false;
+  }
+}
+
+/**
+ * The single delivery path for user-facing messages.
+ * - `reply`: answer in the chat itself (1:1, or the room for transactions and help).
+ * - `direct`: push the financial detail to the member's 1:1 chat and answer only a short notice here;
+ *   if that push fails, the notice says so — never the financial details.
+ * - `ignore`: send nothing, so unparsed chatter does not spam a group or room.
+ */
+async function deliver(
+  surface: ChatSurface,
+  replyToken: string,
+  target: string | null,
+  member: Member,
+  messages: unknown[],
+): Promise<void> {
+  if (surface === "ignore") return;
+  if (surface === "reply") {
+    await respond(replyToken, target, messages);
+    return;
+  }
+  let pushed = false;
+  try {
+    pushed = await pushMessage(member.line_user_id, messages);
+  } catch (e) {
+    log("deliver-push", e);
+  }
+  const notice = pushed
+    ? "ส่งรายละเอียดในแชทส่วนตัวแล้ว"
+    : "ส่งรายละเอียดไม่สำเร็จ กรุณาพิมพ์ใหม่อีกครั้ง";
+  await respond(replyToken, target, [textMessage(notice)]);
+}
 
 function uniqById(rows: Member[]): Member[] {
   const map = new Map<string, Member>();
@@ -68,8 +129,9 @@ async function notify(
 }
 
 async function getFamilyCategories(sb: Sb, familyId: string): Promise<Category[]> {
-  const { data } = await sb.from("categories").select("id, name, type")
+  const { data, error } = await sb.from("categories").select("id, name, type")
     .eq("family_id", familyId).order("sort_order");
+  if (error) log("getFamilyCategories", error);
   return (data as Category[]) ?? [];
 }
 
@@ -98,24 +160,27 @@ async function saveChatTx(sb: Sb, member: Member, tx: ChatTx): Promise<Record<st
     source: "chat",
   }).select("*, categories(name)").single();
 
-  if (error || !data) return null;
+  if (error || !data) {
+    if (error) log("saveChatTx", error);
+    return null;
+  }
   return data as Record<string, any>;
 }
 
-/** Direct-save a chat transaction and reply with the undoable receipt. Never returns silently. */
+/** Direct-save a chat transaction and send the undoable receipt. Never returns silently. */
 async function saveChatTxAndReply(
   sb: Sb,
   member: Member,
   tx: ChatTx,
-  replyToken: string,
+  send: Send,
 ): Promise<void> {
   const row = await saveChatTx(sb, member, tx);
   if (!row) {
-    await replyMessage(replyToken, [textMessage("บันทึกไม่สำเร็จ กรุณาลองใหม่")]);
+    await send([textMessage("บันทึกไม่สำเร็จ กรุณาลองใหม่")]);
     return;
   }
 
-  await replyMessage(replyToken, [
+  await send([
     flexReceipt({
       id: row.id,
       type: row.type,
@@ -133,7 +198,7 @@ async function createPending(
   sb: Sb,
   member: Member,
   payload: PendingPayload,
-  replyToken: string,
+  send: Send,
 ): Promise<void> {
   await sb.from("pending_actions").delete()
     .eq("member_id", member.id).lt("expires_at", new Date().toISOString());
@@ -145,16 +210,23 @@ async function createPending(
   }).select("id").single();
 
   if (error || !data) {
-    await replyMessage(replyToken, [textMessage("เกิดข้อผิดพลาดในการเตรียมรายการ กรุณาลองใหม่")]);
+    await send([textMessage("เกิดข้อผิดพลาดในการเตรียมรายการ กรุณาลองใหม่")]);
     return;
   }
-  await replyMessage(replyToken, [flexConfirmPending(payload, data.id)]);
+  await send([flexConfirmPending(payload, data.id)]);
 }
 
 // ------------------------------------------------------------
 // text commands
 // ------------------------------------------------------------
-async function handleText(sb: Sb, member: Member, text: string, replyToken: string): Promise<void> {
+async function handleText(
+  sb: Sb,
+  member: Member,
+  text: string,
+  replyToken: string,
+  target: string | null,
+  sourceType: "user" | "group" | "room",
+): Promise<void> {
   const members = await getMembers(sb, member.family_id);
 
   // Family categories are loaded at most once per text event.
@@ -164,7 +236,8 @@ async function handleText(sb: Sb, member: Member, text: string, replyToken: stri
     return categories;
   };
 
-  // 1) saved shortcut with default amount, e.g. "กาแฟ"
+  // 1) saved shortcut with default amount, e.g. "กาแฟ".
+  //    A shortcut is a transaction, so it answers in the chat itself even in a group or room.
   const { data: exactRule } = await sb.from("rules").select("*")
     .eq("member_id", member.id).eq("keyword", text).maybeSingle();
 
@@ -177,28 +250,31 @@ async function handleText(sb: Sb, member: Member, text: string, replyToken: stri
       account: exactRule.account ?? null,
       date: bangkokToday(),
       categoryId: exactRule.category_id ?? guessCategoryId(note, await loadCategories()),
-    }, replyToken);
+    }, (messages) => deliver("reply", replyToken, target, member, messages));
     return;
   }
 
   const parsed = parseText(text);
+  const surface = chatSurface(sourceType, parsed);
+  const send: Send = (messages) => deliver(surface, replyToken, target, member, messages);
+
   if (!parsed) {
-    await replyMessage(replyToken, [flexUnknown(text)]);
+    await send([flexUnknown(text)]);
     return;
   }
 
   if (parsed.kind === "command") {
     if (parsed.command === "help") {
-      await replyMessage(replyToken, [flexHelp()]);
+      await send([flexHelp()]);
       return;
     }
 
     if (parsed.command === "summary") {
       const { data } = await sb.rpc("fn_summary", { p_member: member.id });
       if (data) {
-        await replyMessage(replyToken, [flexSummary(data, member.display_name)]);
+        await send([flexSummary(data, member.display_name)]);
       } else {
-        await replyMessage(replyToken, [textMessage("ยังไม่มีข้อมูลสรุป")]);
+        await send([textMessage("ยังไม่มีข้อมูลสรุป")]);
       }
       return;
     }
@@ -225,7 +301,7 @@ async function handleText(sb: Sb, member: Member, text: string, replyToken: stri
         };
       }) as any;
 
-      await replyMessage(replyToken, [flexDebtList(rows)]);
+      await send([flexDebtList(rows)]);
       return;
     }
 
@@ -234,14 +310,14 @@ async function handleText(sb: Sb, member: Member, text: string, replyToken: stri
         .eq("member_id", member.id).is("deleted_at", null)
         .order("created_at", { ascending: false }).limit(8);
       if (!data?.length) {
-        await replyMessage(replyToken, [textMessage("ยังไม่มีรายการ กดปุ่ม “บันทึกธุรกรรม” เพื่อเริ่มได้เลย")]);
+        await send([textMessage("ยังไม่มีรายการ กดปุ่ม “บันทึกธุรกรรม” เพื่อเริ่มได้เลย")]);
         return;
       }
       const lines = data.map((t: any) => {
         const sign = t.type === "income" ? "＋" : "−";
         return `${formatThaiDate(t.tx_date)}  ${sign}${money(t.amount)}  ${t.note ?? t.categories?.name ?? ""}`;
       });
-      await replyMessage(replyToken, [
+      await send([
         textMessage(`รายการล่าสุด\n\n${lines.join("\n")}\n\nเปิดดูทั้งหมด: ${liffUrl("tx.html")}`),
       ]);
       return;
@@ -260,14 +336,14 @@ async function handleText(sb: Sb, member: Member, text: string, replyToken: stri
       account: parsed.account ?? rule?.account ?? null,
       date: parsed.date,
       categoryId: rule?.category_id ?? guessCategoryId(note, await loadCategories()),
-    }, replyToken);
+    }, send);
     return;
   }
 
   if (parsed.kind === "debt_new") {
     const other = findMemberByName(parsed.otherName, members);
     if (!other || other.id === member.id) {
-      await replyMessage(replyToken, [
+      await send([
         flexSimple({
           title: "ไม่พบชื่อคู่กรณี",
           bodyText: `ไม่พบ “${parsed.otherName}” ในครอบครัว\nลองพิมพ์ชื่อให้ตรงกับสมาชิก เช่น “ยืม 500 ${members.find((m) => m.id !== member.id)?.display_name ?? "นัท"}”`,
@@ -286,14 +362,14 @@ async function handleText(sb: Sb, member: Member, text: string, replyToken: stri
       note: parsed.note,
       due_date: null,
       source_text: text,
-    }, replyToken);
+    }, send);
     return;
   }
 
   if (parsed.kind === "settle") {
     const other = findMemberByName(parsed.otherName, members);
     if (!other || other.id === member.id) {
-      await replyMessage(replyToken, [textMessage(`ไม่พบชื่อ “${parsed.otherName}” ในครอบครัว`)]);
+      await send([textMessage(`ไม่พบชื่อ “${parsed.otherName}” ในครอบครัว`)]);
       return;
     }
 
@@ -309,7 +385,7 @@ async function handleText(sb: Sb, member: Member, text: string, replyToken: stri
 
     const debt = debts?.[0];
     if (!debt) {
-      await replyMessage(replyToken, [
+      await send([
         textMessage(`ไม่พบรายการหนี้ระหว่างคุณกับ ${other.display_name}\nถ้าต้องการสร้างใหม่ พิมพ์ “${parsed.role === "pay" ? "ยืม" : "ให้ยืม"} ${parsed.amount} ${other.display_name}”`),
       ]);
       return;
@@ -322,7 +398,7 @@ async function handleText(sb: Sb, member: Member, text: string, replyToken: stri
       role: parsed.role,
       other_name: other.display_name,
       source_text: text,
-    }, replyToken);
+    }, send);
   }
 }
 
@@ -334,24 +410,24 @@ async function handlePending(
   member: Member,
   pendingId: string,
   mode: "ok" | "save" | "no",
-  replyToken: string,
+  send: Send,
 ): Promise<void> {
   const { data: pending } = await sb.from("pending_actions").select("*")
     .eq("id", pendingId).eq("member_id", member.id).maybeSingle();
 
   if (!pending) {
-    await replyMessage(replyToken, [textMessage("รายการนี้หมดอายุแล้ว กรุณาพิมพ์ใหม่อีกครั้ง")]);
+    await send([textMessage("รายการนี้หมดอายุแล้ว กรุณาพิมพ์ใหม่อีกครั้ง")]);
     return;
   }
   if (new Date(pending.expires_at).getTime() < Date.now()) {
     await sb.from("pending_actions").delete().eq("id", pendingId);
-    await replyMessage(replyToken, [textMessage("รายการนี้หมดอายุแล้ว กรุณาพิมพ์ใหม่อีกครั้ง")]);
+    await send([textMessage("รายการนี้หมดอายุแล้ว กรุณาพิมพ์ใหม่อีกครั้ง")]);
     return;
   }
 
   if (mode === "no") {
     await sb.from("pending_actions").delete().eq("id", pendingId);
-    await replyMessage(replyToken, [textMessage("ยกเลิกแล้ว ✅")]);
+    await send([textMessage("ยกเลิกแล้ว ✅")]);
     return;
   }
 
@@ -372,7 +448,7 @@ async function handlePending(
     }).select("*, categories(name)").single();
 
     if (error || !tx) {
-      await replyMessage(replyToken, [textMessage("บันทึกไม่สำเร็จ กรุณาลองใหม่")]);
+      await send([textMessage("บันทึกไม่สำเร็จ กรุณาลองใหม่")]);
       return;
     }
 
@@ -389,7 +465,7 @@ async function handlePending(
     }
 
     const cat = tx.categories?.name ?? payload.category_name;
-    await replyMessage(replyToken, [
+    await send([
       flexReceipt({
         id: tx.id,
         type: tx.type,
@@ -415,7 +491,7 @@ async function handlePending(
       p_due: payload.due_date,
     });
     if (error) {
-      await replyMessage(replyToken, [textMessage(`สร้างรายการไม่สำเร็จ: ${error.message}`)]);
+      await send([textMessage(`สร้างรายการไม่สำเร็จ: ${error.message}`)]);
       return;
     }
 
@@ -450,7 +526,7 @@ async function handlePending(
       ]);
     }
 
-    await replyMessage(replyToken, [flex]);
+    await send([flex]);
     return;
   }
 
@@ -464,7 +540,7 @@ async function handlePending(
       p_client: null,
     });
     if (error) {
-      await replyMessage(replyToken, [textMessage(`ส่งคำขอไม่สำเร็จ: ${error.message}`)]);
+      await send([textMessage(`ส่งคำขอไม่สำเร็จ: ${error.message}`)]);
       return;
     }
 
@@ -493,7 +569,7 @@ async function handlePending(
       ]);
     }
 
-    await replyMessage(replyToken, [
+    await send([
       flexSimple({
         title: "ส่งคำขอชำระแล้ว",
         bodyText: `รอ ${other?.display_name ?? payload.other_name} ยืนยันว่าลูกค้าได้รับเงิน\nยอดจะลดเมื่ออีกฝ่ายกดยืนยันเท่านั้น`,
@@ -506,24 +582,27 @@ async function handlePending(
 // ------------------------------------------------------------
 // postbacks
 // ------------------------------------------------------------
-async function handlePostback(sb: Sb, member: Member, data: string, replyToken: string): Promise<void> {
+async function handlePostback(sb: Sb, member: Member, data: string, replyToken: string, target: string | null): Promise<void> {
+  // Postbacks answer in the chat they were tapped in (the room for receipts, 1:1 for pushed cards).
+  const send: Send = (messages) => deliver("reply", replyToken, target, member, messages);
+
   const p = parsePostback(data);
   const act = p.act ?? "";
 
   if (act === "help") {
-    await replyMessage(replyToken, [flexHelp()]);
+    await send([flexHelp()]);
     return;
   }
 
   if (act === "summary") {
     const { data: s } = await sb.rpc("fn_summary", { p_member: member.id });
-    await replyMessage(replyToken, s ? [flexSummary(s, member.display_name)] : [textMessage("ยังไม่มีข้อมูล")]);
+    await send(s ? [flexSummary(s, member.display_name)] : [textMessage("ยังไม่มีข้อมูล")]);
     return;
   }
 
   if (act.startsWith("pend_")) {
     const mode = act === "pend_ok" ? "ok" : act === "pend_save" ? "save" : "no";
-    await handlePending(sb, member, p.id, mode, replyToken);
+    await handlePending(sb, member, p.id, mode, send);
     return;
   }
 
@@ -537,11 +616,11 @@ async function handlePostback(sb: Sb, member: Member, data: string, replyToken: 
       .maybeSingle();
 
     if (!tx) {
-      await replyMessage(replyToken, [textMessage("ไม่พบรายการนี้ หรือถูกลบไปแล้ว")]);
+      await send([textMessage("ไม่พบรายการนี้ หรือถูกลบไปแล้ว")]);
       return;
     }
     if (!canUndo(tx.created_at)) {
-      await replyMessage(replyToken, [textMessage("ยกเลิกได้ภายใน 5 นาทีหลังบันทึกเท่านั้น")]);
+      await send([textMessage("ยกเลิกได้ภายใน 5 นาทีหลังบันทึกเท่านั้น")]);
       return;
     }
 
@@ -552,10 +631,10 @@ async function handlePostback(sb: Sb, member: Member, data: string, replyToken: 
       .is("deleted_at", null);
 
     if (error) {
-      await replyMessage(replyToken, [textMessage("ยกเลิกไม่สำเร็จ กรุณาลองใหม่")]);
+      await send([textMessage("ยกเลิกไม่สำเร็จ กรุณาลองใหม่")]);
       return;
     }
-    await replyMessage(replyToken, [textMessage("ยกเลิกแล้ว ✅")]);
+    await send([textMessage("ยกเลิกแล้ว ✅")]);
     return;
   }
 
@@ -568,13 +647,13 @@ async function handlePostback(sb: Sb, member: Member, data: string, replyToken: 
       .maybeSingle();
 
     if (!tx) {
-      await replyMessage(replyToken, [textMessage("ไม่พบรายการนี้ หรือถูกลบไปแล้ว")]);
+      await send([textMessage("ไม่พบรายการนี้ หรือถูกลบไปแล้ว")]);
       return;
     }
 
     const note = String(tx.note ?? "").trim();
     if (!note || note.length > 60) {
-      await replyMessage(replyToken, [textMessage("หมายเหตุต้องไม่ว่างและยาวไม่เกิน 60 ตัวอักษร จึงจะจำคำได้")]);
+      await send([textMessage("หมายเหตุต้องไม่ว่างและยาวไม่เกิน 60 ตัวอักษร จึงจะจำคำได้")]);
       return;
     }
 
@@ -589,10 +668,10 @@ async function handlePostback(sb: Sb, member: Member, data: string, replyToken: 
     }, { onConflict: "member_id,keyword" });
 
     if (error) {
-      await replyMessage(replyToken, [textMessage("จำคำนี้ไม่สำเร็จ กรุณาลองใหม่")]);
+      await send([textMessage("จำคำนี้ไม่สำเร็จ กรุณาลองใหม่")]);
       return;
     }
-    await replyMessage(replyToken, [textMessage("จำคำนี้แล้ว ✅")]);
+    await send([textMessage("จำคำนี้แล้ว ✅")]);
     return;
   }
 
@@ -605,7 +684,7 @@ async function handlePostback(sb: Sb, member: Member, data: string, replyToken: 
       p_reason: approve ? null : "ผู้รับแจ้งว่าไม่ได้รับเงิน",
     });
     if (error) {
-      await replyMessage(replyToken, [textMessage(`ดำเนินการไม่สำเร็จ: ${error.message}`)]);
+      await send([textMessage(`ดำเนินการไม่สำเร็จ: ${error.message}`)]);
       return;
     }
 
@@ -624,7 +703,7 @@ async function handlePostback(sb: Sb, member: Member, data: string, replyToken: 
       }),
     ]);
 
-    await replyMessage(replyToken, [
+    await send([
       flexSettlementResult({
         approved: approve,
         actorName: member.display_name,
@@ -646,7 +725,7 @@ async function handlePostback(sb: Sb, member: Member, data: string, replyToken: 
       p_reason: approve ? null : "ไม่อนุมัติการลบ",
     });
     if (error) {
-      await replyMessage(replyToken, [textMessage(`ดำเนินการไม่สำเร็จ: ${error.message}`)]);
+      await send([textMessage(`ดำเนินการไม่สำเร็จ: ${error.message}`)]);
       return;
     }
 
@@ -667,7 +746,7 @@ async function handlePostback(sb: Sb, member: Member, data: string, replyToken: 
       }),
     ]);
 
-    await replyMessage(replyToken, [textMessage(approve ? "อนุมัติลบแล้ว ✅" : "ไม่อนุมัติการลบแล้ว")]);
+    await send([textMessage(approve ? "อนุมัติลบแล้ว ✅" : "ไม่อนุมัติการลบแล้ว")]);
     return;
   }
 
@@ -678,7 +757,7 @@ async function handlePostback(sb: Sb, member: Member, data: string, replyToken: 
       p_reason: "โต้แย้งจากปุ่มแจ้งเตือน",
     });
     if (error) {
-      await replyMessage(replyToken, [textMessage(`โต้แย้งไม่สำเร็จ: ${error.message}`)]);
+      await send([textMessage(`โต้แย้งไม่สำเร็จ: ${error.message}`)]);
       return;
     }
 
@@ -708,7 +787,7 @@ async function handlePostback(sb: Sb, member: Member, data: string, replyToken: 
       ]);
     }
 
-    await replyMessage(replyToken, [
+    await send([
       flexSimple({
         title: "ส่งข้อโต้แย้งแล้ว",
         bodyText: "หัวหน้าครอบครัวจะเข้ามาตรวจสอบ รายการนี้ถูกพักไว้ชั่วคราว",
@@ -719,56 +798,62 @@ async function handlePostback(sb: Sb, member: Member, data: string, replyToken: 
   }
 
   if (act === "view") {
-    await replyMessage(replyToken, [
+    await send([
       textMessage(`เปิดรายละเอียดในแอป: ${liffUrl(`debt.html?id=${p.id}`)}`),
     ]);
     return;
   }
 
-  await replyMessage(replyToken, [flexHelp()]);
+  await send([flexHelp()]);
 }
 
 // ------------------------------------------------------------
 // event router
 // ------------------------------------------------------------
 async function handleEvent(sb: Sb, ev: any): Promise<void> {
-  const lineUserId = ev.source?.userId;
-  const replyToken = ev.replyToken;
-  if (!lineUserId || !replyToken) return;
-  if (ev.source?.type && ev.source.type !== "user") return;
+  const replyToken = String(ev.replyToken ?? "");
+  const target = eventTarget(ev);
+  const sourceType: "user" | "group" | "room" =
+    ev.source?.type === "group" || ev.source?.type === "room" ? ev.source.type : "user";
+  const lineUserId = typeof ev.source?.userId === "string" ? ev.source.userId : "";
 
-  const member = await getMemberByLine(sb, lineUserId);
+  const member = lineUserId ? await getMemberByLine(sb, lineUserId) : null;
 
   if (ev.type === "follow") {
     if (member) {
       const { data: family } = await sb.from("families").select("name").eq("id", member.family_id).maybeSingle();
-      await replyMessage(replyToken, [flexWelcome(member.display_name, true, family?.name)]);
+      await respond(replyToken, target, [flexWelcome(member.display_name, true, family?.name)]);
     } else {
-      await replyMessage(replyToken, [flexWelcome("คุณ", false)]);
+      await respond(replyToken, target, [flexWelcome("คุณ", false)]);
     }
     return;
   }
 
   if (ev.type === "join") {
-    await replyMessage(replyToken, [flexWelcome("ครอบครัว", !!member)]);
+    await respond(replyToken, target, [flexWelcome("ครอบครัว", !!member)]);
     return;
   }
 
   if (ev.type === "message" && ev.message?.type === "text") {
-    if (!member) {
-      await replyMessage(replyToken, [flexRegisterRequired()]);
+    if (!lineUserId) {
+      // Some group/room messages carry no sender id — point them at 1:1 onboarding.
+      await respond(replyToken, target, [textMessage("กรุณาทักบอทในแชทส่วนตัวเพื่อผูกบัญชี: " + liffUrl("onboarding.html"))]);
       return;
     }
-    await handleText(sb, member, String(ev.message.text ?? ""), replyToken);
+    if (!member) {
+      await respond(replyToken, target, [flexRegisterRequired()]);
+      return;
+    }
+    await handleText(sb, member, String(ev.message.text ?? ""), replyToken, target, sourceType);
     return;
   }
 
   if (ev.type === "postback") {
-    if (!member) {
-      await replyMessage(replyToken, [flexRegisterRequired()]);
+    if (!lineUserId || !member) {
+      await respond(replyToken, target, [flexRegisterRequired()]);
       return;
     }
-    await handlePostback(sb, member, String(ev.postback?.data ?? ""), replyToken);
+    await handlePostback(sb, member, String(ev.postback?.data ?? ""), replyToken, target);
     return;
   }
 }
@@ -805,6 +890,14 @@ Deno.serve(async (req) => {
       await handleEvent(sb, ev);
     } catch (e) {
       log("webhook-event", e);
+      const target = eventTarget(ev);
+      if (target) {
+        try {
+          await pushMessage(target, [textMessage("ขออภัย ระบบขัดข้อง กรุณาลองพิมพ์ใหม่อีกครั้ง")]);
+        } catch (pushError) {
+          log("webhook-apology", pushError);
+        }
+      }
     }
   }
 
