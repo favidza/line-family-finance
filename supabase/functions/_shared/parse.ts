@@ -155,7 +155,7 @@ function splitNameNote(extra: string): { name: string; note: string } {
 }
 
 export function parseText(input: string, today?: string): Parsed | null {
-  const text = String(input ?? "").trim().replace(/\s+/g, " ");
+  const text = normalizeThaiDigits(String(input ?? "").trim().replace(/\s+/g, " "));
   if (!text) return null;
 
   const lower = text.toLowerCase();

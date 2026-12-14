@@ -296,6 +296,24 @@
     "expected": { "kind": "settle", "role": "receive", "amount": 500, "otherName": "นัท" }
   },
   {
+    "name": "Thai digits in debt",
+    "input": "ให้ยืม ๕๐๐ นัท",
+    "today": "2026-12-12",
+    "expected": {
+      "kind": "debt_new",
+      "direction": "owed_to_me",
+      "amount": 500,
+      "otherName": "นัท",
+      "note": ""
+    }
+  },
+  {
+    "name": "impossible date rejected",
+    "input": "31/02/2026 50 กาแฟ",
+    "today": "2026-12-12",
+    "expected": null
+  },
+  {
     "name": "first number wins",
     "input": "ข้าวผัด 2 จาน 120",
     "today": "2026-12-12",
