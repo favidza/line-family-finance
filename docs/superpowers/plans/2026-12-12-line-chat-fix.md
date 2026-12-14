@@ -286,7 +286,7 @@ Add to `_shared/util.ts`:
 export const UNDO_WINDOW_MS = 5 * 60 * 1000;
 export function canUndo(createdAt: string, now = Date.now()): boolean {
   const created = new Date(createdAt).getTime();
-  return Number.isFinite(created) && now - created <= UNDO_WINDOW_MS;
+  return Number.isFinite(created) && now - created < UNDO_WINDOW_MS;
 }
 ```
 
