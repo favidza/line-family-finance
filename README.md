@@ -145,6 +145,35 @@ npm run richmenu
 
 ---
 
+## แชท LINE: บันทึกทันทีและตรวจสอบระบบ
+
+พิมพ์รายการในแชทกับ OA ได้ทั้ง 1:1, กลุ่ม และห้อง เช่น `50 กาแฟ`, `กาแฟ 50`,
+`๕๐ กาแฟ`, `เมื่อวาน 50 กาแฟ` — ระบบจะบันทึกทันที (`source = 'chat'`) แล้วตอบกลับ
+การ์ดพร้อมปุ่ม **ยกเลิก** (ภายใน 5 นาที) และ **จำคำนี้**
+
+- คำสั่ง `สรุป`, `หนี้`, `รายการ`, การสร้างหนี้ และการแจ้งชำระในกลุ่ม/ห้อง
+  จะส่งการ์ดแบบ 1:1 พร้อมข้อความสั้น ๆ ในห้อง
+- ข้อความที่ระบบอ่านไม่ออกในกลุ่ม/ห้องจะไม่ตอบ เพื่อลด noise แต่ 1:1 จะได้การ์ดช่วยเหลือ
+
+```powershell
+# deploy migration + Edge Functions
+npx supabase@latest login
+npx supabase@latest link --project-ref tytuskieuaktukvgeyfi
+npx supabase@latest db push --remote
+npx supabase@latest functions deploy api line-webhook reminders sheets-export --no-verify-jwt --use-api
+
+# ตรวจ Flex ทุก payload กับ LINE จริง (ต้องมี LINE_CHANNEL_ACCESS_TOKEN)
+node scripts/validate-flex.mjs
+
+# ตรวจสุขภาพระบบ (ต้องมี CRON_SECRET หรือ MIRROR_SECRET)
+curl.exe -s -H "x-diag-secret: $env:CRON_SECRET" "https://tytuskieuaktukvgeyfi.supabase.co/functions/v1/line-webhook?diag=1"
+```
+
+ผลที่ต้องการจาก `?diag=1`: `env` เป็น `true` ครบ, `db.ok: true`, `line.ok: true`
+และ `webhookEvents24h` เป็นตัวเลข (ไม่ส่งค่า secret กลับมา)
+
+---
+
 ## ความปลอดภัย
 
 - Edge Functions ใช้ **service_role key** ฝั่งเซิร์ฟเวอร์เท่านั้น ไม่ส่งไป LIFF
