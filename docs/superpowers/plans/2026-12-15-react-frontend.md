@@ -395,7 +395,7 @@ Then append only these chart helpers (existing rules unchanged):
 
 **Step 3 — implement**
 
-Copy the exact legacy logic from `liff/js/ui.js` for `money`, `signedMoney`, `bkkParts`, `dateThai`, `dateTimeThai`, `todayISO`, `initials`, and from `liff/js/dashboard.js` for `dateTimeShort`. Preserve the `−` (U+2212) sign and Thai Buddhist year `+543`. `dateThai` must check `YYYY-MM-DD` with a regex **before** parsing as a Date, so date-only strings do not shift timezone.
+Copy the exact legacy logic from `liff/js/ui.js` for `money`, `signedMoney`, `bkkParts`, `dateThai`, `dateTimeThai`, `todayISO`, `initials`, and from `liff/js/dashboard.js` for `dateTimeShort`. Preserve the `−` (U+2212) sign and Thai Buddhist year `+543`. `dateThai` must check the **end-anchored** regex `^(\d{4})-(\d{2})-(\d{2})$` before parsing as a Date, so date-only strings do not shift timezone and timestamp strings use Bangkok conversion (the legacy unanchored regex misread timestamps as date-only; anchoring is the intended behavior).
 
 `types.ts` defines at minimum:
 ```ts
