@@ -11,4 +11,9 @@ describe("mountPage", () => {
     expect(document.querySelector("#root")?.textContent).toContain("hello");
     expect(document.querySelector("#root")?.textContent).not.toContain("skeleton");
   });
+
+  it("throws when #root is missing", () => {
+    document.body.innerHTML = "";
+    expect(() => mountPage(<div />)).toThrow("missing #root");
+  });
 });

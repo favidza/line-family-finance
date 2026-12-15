@@ -4,6 +4,7 @@ import { afterEach, vi } from "vitest";
 
 afterEach(() => {
   cleanup();
+  document.body.innerHTML = "";
   vi.useRealTimers();
   sessionStorage.clear();
   localStorage.clear();
