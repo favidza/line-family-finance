@@ -1,6 +1,5 @@
+import { clearBootstrapCache } from "./bootstrapCache";
 import { configReady, getAppConfig } from "./config";
-
-const BOOTSTRAP_CACHE_KEY = "lff.bootstrap.v1";
 
 let initPromise: Promise<void> | null = null;
 
@@ -46,12 +45,7 @@ export async function getProfile(): Promise<LiffProfile | null> {
 }
 
 export function logoutLiff(): void {
-  try {
-    // Task 4 replaces this with clearBootstrapCache().
-    window.sessionStorage.removeItem(BOOTSTRAP_CACHE_KEY);
-  } catch {
-    // Storage can be unavailable (private mode); logout must still run.
-  }
+  clearBootstrapCache();
   try {
     window.liff?.logout();
   } finally {
