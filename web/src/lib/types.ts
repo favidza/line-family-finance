@@ -145,3 +145,120 @@ export interface DebtDetail {
   entries: DebtEntry[];
   requests: DebtRequest[];
 }
+
+export interface TxCreatePayload {
+  type: TxType;
+  amount: number;
+  categoryId: string | null;
+  account: string | null;
+  note: string | null;
+  date: string;
+  clientRequestId: string;
+}
+
+export interface TxUpdatePayload {
+  id: string;
+  type?: TxType;
+  amount?: number;
+  categoryId?: string | null;
+  account?: string | null;
+  note?: string | null;
+  date?: string;
+}
+
+export interface TxListPayload {
+  limit?: number;
+  offset?: number;
+  type?: "all" | TxType;
+  from?: string;
+  to?: string;
+  categoryId?: string;
+}
+
+export interface TxListResult {
+  transactions: Transaction[];
+  total: number;
+}
+
+export interface DebtCreatePayload {
+  otherMemberId: string;
+  direction: "owed_to_me" | "i_owe";
+  amount: number;
+  title: string | null;
+  note: string | null;
+  dueDate: string | null;
+}
+
+export interface DebtListPayload {
+  tab: "all" | "owed_to_me" | "i_owe" | "pending" | "settled";
+}
+
+export interface AdminExportData {
+  debts: Record<string, unknown>[];
+  entries: Record<string, unknown>[];
+  transactions: Record<string, unknown>[];
+  members: { id: string; display_name: string }[];
+}
+
+export interface ApiActions {
+  bootstrap: { payload: Record<string, never>; result: Bootstrap };
+  "auth.register": {
+    payload: { code: string; name: string };
+    result: { registered: boolean; member: Member; family: Family; existing?: boolean };
+  };
+  "tx.create": { payload: TxCreatePayload; result: { transaction: Transaction; duplicate?: boolean } };
+  "tx.list": { payload: TxListPayload; result: TxListResult };
+  "tx.get": { payload: { id: string }; result: { transaction: Transaction } };
+  "tx.update": { payload: TxUpdatePayload; result: { transaction: Transaction } };
+  "tx.delete": { payload: { id: string }; result: { deleted: true } };
+  "debt.create": {
+    payload: DebtCreatePayload;
+    result: {
+      debt: {
+        debt_id: string;
+        balance: number | string;
+        creditor_id: string;
+        debtor_id: string;
+        direction_for_actor: string;
+      };
+    };
+  };
+  "debt.list": { payload: DebtListPayload; result: { debts: Debt[] } };
+  "debt.detail": { payload: { id: string }; result: DebtDetail };
+  "debt.addCharge": { payload: { debtId: string; amount: number; note: string | null }; result: { balance: number | string } };
+  "debt.requestDelete": {
+    payload: { debtId: string; reason: string | null };
+    result: { instant: boolean; debt_id?: string; request_id?: string };
+  };
+  "debt.respondDelete": {
+    payload: { requestId: string; approve: boolean; reason?: string | null };
+    result: Record<string, unknown>;
+  };
+  "debt.dispute": { payload: { debtId: string; reason: string | null }; result: Record<string, unknown> };
+  "debt.resolveDispute": {
+    payload: { requestId: string; decision: "keep" | "cancel" };
+    result: Record<string, unknown>;
+  };
+  "settle.request": {
+    payload: { debtId: string; amount: number; note: string | null; clientRequestId: string };
+    result: Record<string, unknown>;
+  };
+  "settle.respond": {
+    payload: { entryId: string; approve: boolean; reason?: string };
+    result: Record<string, unknown>;
+  };
+  "settle.cancel": { payload: { entryId: string }; result: Record<string, unknown> };
+  "summary.get": { payload: Record<string, never>; result: Summary };
+  "notif.list": { payload: Record<string, never>; result: { notifications: Notification[] } };
+  "notif.read": { payload: Record<string, never>; result: { read: true } };
+  "admin.members": { payload: Record<string, never>; result: { members: Member[] } };
+  "admin.suspend": {
+    payload: { memberId: string; status: "active" | "suspended" };
+    result: Record<string, unknown>;
+  };
+  "admin.disputes": {
+    payload: Record<string, never>;
+    result: { disputes: (DebtRequest & { debt_id: string; debt: Debt })[] };
+  };
+  "admin.export": { payload: Record<string, never>; result: AdminExportData };
+}
