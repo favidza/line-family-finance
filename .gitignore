@@ -13,3 +13,4 @@ npm-debug.log*
 .idea/
 .temp/
 supabase/.temp/
+dist/

@@ -9,9 +9,38 @@
     "configure": "node --env-file-if-exists=.env scripts/configure.mjs",
     "richmenu": "node --env-file-if-exists=.env scripts/deploy-richmenu.mjs",
     "check": "node scripts/check.mjs",
-    "test:functions": "node --experimental-strip-types --test \"tests/functions/**/*.test.ts\""
+    "test:functions": "node --experimental-strip-types --test \"tests/functions/**/*.test.ts\"",
+    "dev": "vite",
+    "build": "vite build",
+    "preview:web": "vite preview --port 5501 --strictPort",
+    "typecheck": "tsc --noEmit",
+    "test:web": "vitest run",
+    "test:web:watch": "vitest",
+    "test:e2e": "playwright test",
+    "test:visual": "node scripts/capture-visual.mjs && node scripts/compare-visual.mjs",
+    "check:budget": "node scripts/check-budget.mjs",
+    "verify": "npm run check && npm run typecheck && npm run test:web && npm run test:functions && npm run build && npm run check:budget"
   },
   "devDependencies": {
-    "sharp": "^0.33.5"
+    "@playwright/test": "^1.66.0",
+    "@testing-library/jest-dom": "^8.0.0",
+    "@testing-library/react": "^16.3.3",
+    "@testing-library/user-event": "^14.6.15",
+    "@types/node": "^26.6.12",
+    "@types/pngjs": "^6.0.5",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.3.1",
+    "jsdom": "^31.3.0",
+    "pixelmatch": "^8.0.0",
+    "pngjs": "^7.0.0",
+    "sharp": "^0.33.5",
+    "typescript": "^7.0.2",
+    "vite": "^8.4.3",
+    "vitest": "^5.1.2"
+  },
+  "dependencies": {
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
   }
 }
