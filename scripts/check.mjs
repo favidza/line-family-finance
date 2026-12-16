@@ -1,6 +1,6 @@
 import { spawnSync } from "node:child_process";
 import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
-import { join, resolve, sep } from "node:path";
+import { dirname, join, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const root = fileURLToPath(new URL("..", import.meta.url));
@@ -8,11 +8,21 @@ const errors = [];
 let jsCount = 0;
 let htmlCount = 0;
 let jsonCount = 0;
+let webSourceCount = 0;
+
+const skippedDirs = new Set([
+  "node_modules",
+  ".git",
+  ".temp",
+  "dist",
+  "playwright-report",
+  "test-results",
+]);
 
 function walk(dir, out = []) {
   if (!existsSync(dir)) return out;
   for (const name of readdirSync(dir)) {
-    if (name === "node_modules" || name === ".git" || name === ".temp") continue;
+    if (skippedDirs.has(name)) continue;
     const full = join(dir, name);
     const stat = statSync(full);
     if (stat.isDirectory()) walk(full, out);
@@ -55,6 +65,84 @@ for (const file of htmlFiles) {
   }
 }
 
+// ---- Web HTML asset references ----
+// `/src/...` resolves from `web/`; relative refs are served from `web/public/`.
+const webRoot = join(root, "web");
+const webPublicRoot = join(webRoot, "public");
+const webHtmlFiles = walk(webRoot).filter((f) => f.endsWith(".html"));
+for (const file of webHtmlFiles) {
+  htmlCount++;
+  const html = readFileSync(file, "utf8");
+  const refs = [...html.matchAll(/(?:src|href)="([^"]+)"/g)].map((m) => m[1]);
+  for (const ref of refs) {
+    if (/^(https?:|data:|mailto:|#|javascript:)/i.test(ref)) continue;
+    const clean = ref.split(/[?#]/)[0];
+    if (!clean || clean.endsWith("/")) continue;
+    const target = clean.startsWith("/")
+      ? resolve(webRoot, `.${clean}`)
+      : resolve(webPublicRoot, clean);
+    if (target !== webRoot && !target.startsWith(webRoot + sep)) {
+      errors.push(`WEB HTML: ${rel(file)} references outside web/: ${ref}`);
+    } else if (!existsSync(target)) {
+      errors.push(`WEB HTML: ${rel(file)} missing asset: ${ref}`);
+    }
+  }
+}
+
+// ---- Web sources: no legacy or Chart.js references ----
+const webSrcRoot = join(webRoot, "src");
+const webSources = walk(webSrcRoot).filter((f) => /\.(ts|tsx)$/.test(f));
+webSourceCount = webSources.length;
+if (webSourceCount === 0) {
+  errors.push("WEB: ไม่พบไฟล์ web/src/**/*.{ts,tsx}");
+}
+
+function isLiffReference(spec, file) {
+  const clean = spec.trim().split(/[?#]/)[0];
+  if (!clean) return false;
+  if (/^liff\//.test(clean) || /^\/liff\//.test(clean)) return true;
+  if (/^\.{1,2}\//.test(clean)) {
+    const target = resolve(dirname(file), clean);
+    return target === liffRoot || target.startsWith(liffRoot + sep);
+  }
+  return false;
+}
+
+function isLiffPathLiteral(value) {
+  if (/^(?:https?:)?\/\//i.test(value)) return false;
+  return /(?:^|[./\\])liff\//.test(value);
+}
+
+const importPattern = /(?:\bfrom\s*|\bimport\s*\(\s*|\brequire\s*\(\s*|^\s*import\s*)["']([^"']+)["']/gm;
+const newUrlPattern = /new\s+URL\(\s*["']([^"']+)["']/g;
+const assetAttrPattern = /\b(?:src|href|poster)\s*=\s*["'`]([^"'`]*)/g;
+
+for (const file of webSources) {
+  const source = readFileSync(file, "utf8");
+
+  for (const match of source.matchAll(importPattern)) {
+    const spec = match[1];
+    if (isLiffReference(spec, file)) {
+      errors.push(`WEB: ${rel(file)} references legacy liff/: ${spec}`);
+    }
+    if (/(?:^|\/)chart\.(?:js|umd)(?:\/|$)/i.test(spec)) {
+      errors.push(`WEB: ${rel(file)} imports Chart.js: ${spec}`);
+    }
+  }
+
+  for (const match of source.matchAll(newUrlPattern)) {
+    if (isLiffPathLiteral(match[1])) {
+      errors.push(`WEB: ${rel(file)} resolves asset from legacy liff/: ${match[1]}`);
+    }
+  }
+
+  for (const match of source.matchAll(assetAttrPattern)) {
+    if (isLiffPathLiteral(match[1])) {
+      errors.push(`WEB: ${rel(file)} uses asset from legacy liff/: ${match[1]}`);
+    }
+  }
+}
+
 // ---- JSON files ----
 const jsonFiles = walk(root).filter((f) => f.endsWith(".json"));
 for (const file of jsonFiles) {
@@ -67,6 +155,16 @@ for (const file of jsonFiles) {
 }
 
 // ---- required project files ----
+const webPages = ["index", "tx", "debts", "debt", "settings", "admin", "onboarding"];
+const webEntries = [
+  "dashboard",
+  "tx",
+  "debts",
+  "debt",
+  "settings",
+  "admin",
+  "onboarding",
+];
 const required = [
   "liff/index.html",
   "liff/js/config.js",
@@ -79,6 +177,12 @@ const required = [
   "supabase/functions/line-webhook/index.ts",
   "assets/richmenu.svg",
   "scripts/setup-family.sql",
+  "web/public/js/config.js",
+  "vite.config.ts",
+  "vitest.config.ts",
+  "playwright.config.ts",
+  ...webPages.map((page) => `web/${page}.html`),
+  ...webEntries.map((entry) => `web/src/entries/${entry}.tsx`),
 ];
 for (const file of required) {
   if (!existsSync(join(root, file))) errors.push(`MISSING: ${file}`);
@@ -90,4 +194,6 @@ if (errors.length) {
   process.exit(1);
 }
 
-console.log(`✅ ผ่านทั้งหมด — JS ${jsCount} ไฟล์, HTML ${htmlCount} ไฟล์, JSON ${jsonCount} ไฟล์`);
+console.log(
+  `✅ ผ่านทั้งหมด — JS ${jsCount} ไฟล์, HTML ${htmlCount} ไฟล์, JSON ${jsonCount} ไฟล์, web/src ${webSourceCount} ไฟล์`
+);
