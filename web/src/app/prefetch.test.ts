@@ -21,6 +21,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  vi.useRealTimers();
   vi.unstubAllGlobals();
 });
 
@@ -153,6 +154,25 @@ describe("installPrefetch", () => {
     vi.advanceTimersByTime(2000);
 
     expect(prefetchLinks()).toHaveLength(0);
+  });
+
+  it("does not treat a non-page prefetch link as already covering index.html", () => {
+    vi.stubGlobal("requestIdleCallback", undefined);
+    vi.useFakeTimers();
+
+    const existing = document.createElement("link");
+    existing.rel = "prefetch";
+    existing.href = "https://cdn.example.test/font.woff2";
+    document.head.appendChild(existing);
+
+    const cleanup = installPrefetch("/tx.html");
+    vi.advanceTimersByTime(1500);
+
+    const hrefs = prefetchLinks().map((link) => link.getAttribute("href"));
+    expect(hrefs).toContain("index.html");
+    expect(prefetchLinks()).toHaveLength(7);
+
+    cleanup();
   });
 
   it("uses requestIdleCallback when available", () => {

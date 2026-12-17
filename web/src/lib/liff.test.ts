@@ -33,7 +33,7 @@ describe("initLiff", () => {
     installMockLiff();
     const { initLiff } = await loadLiff();
 
-    await expect(initLiff()).rejects.toThrow("ยังไม่ได้ตั้งค่า liff/js/config.js (LIFF_ID / API_URL)");
+    await expect(initLiff()).rejects.toThrow("ยังไม่ได้ตั้งค่า js/config.js (LIFF_ID / API_URL)");
   });
 
   it("opens LIFF login and rejects with LOGIN_REQUIRED when not logged in", async () => {

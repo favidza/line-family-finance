@@ -93,7 +93,7 @@ for (const spec of PAGES) {
     const errors = collectErrors(page);
     const chartRequests: string[] = [];
     page.on("request", (request) => {
-      if (/chart\.js/i.test(request.url())) chartRequests.push(request.url());
+      if (/chart\.(?:js|umd)/i.test(request.url())) chartRequests.push(request.url());
     });
 
     await page.goto(spec.path);
@@ -112,6 +112,8 @@ for (const spec of PAGES) {
       await expect(page.locator("header.topbar")).toHaveCount(0);
       await expect(page.getByText(spec.keyText, { exact: false }).first()).toBeVisible();
       await expect(page.locator("nav.tabbar")).toHaveCount(0);
+      expect(api.calls.some((call) => call.action === "bootstrap")).toBe(true);
+      await expect(page.locator("#obName")).toHaveValue("นัท");
     }
 
     expect(chartRequests).toEqual([]);

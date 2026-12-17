@@ -1,16 +1,20 @@
 function legacyCopy(text: string): boolean {
+  const previous = document.activeElement as HTMLElement | null;
   const area = document.createElement("textarea");
   area.value = text;
+  area.readOnly = true;
+  area.setAttribute("readonly", "");
   area.style.position = "fixed";
   area.style.opacity = "0";
   document.body.append(area);
-  area.select();
   try {
+    area.select();
     return document.execCommand("copy");
   } catch {
     return false;
   } finally {
     area.remove();
+    previous?.focus?.();
   }
 }
 

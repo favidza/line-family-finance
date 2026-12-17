@@ -66,21 +66,26 @@ for (const file of htmlFiles) {
 }
 
 // ---- Web HTML asset references ----
-// `/src/...` resolves from `web/`; relative refs are served from `web/public/`.
+// Leading `/` resolves from `web/`; relative refs resolve beside the HTML file first,
+// then from `web/public/` (Vite publishes public files at the site root).
 const webRoot = join(root, "web");
 const webPublicRoot = join(webRoot, "public");
 const webHtmlFiles = walk(webRoot).filter((f) => f.endsWith(".html"));
 for (const file of webHtmlFiles) {
   htmlCount++;
   const html = readFileSync(file, "utf8");
-  const refs = [...html.matchAll(/(?:src|href)="([^"]+)"/g)].map((m) => m[1]);
+  const refs = [...html.matchAll(/(?:src|href)\s*=\s*["']([^"']+)["']/g)].map((m) => m[1]);
   for (const ref of refs) {
-    if (/^(https?:|data:|mailto:|#|javascript:)/i.test(ref)) continue;
+    if (/^(https?:|\/\/|data:|mailto:|#|javascript:)/i.test(ref)) continue;
     const clean = ref.split(/[?#]/)[0];
     if (!clean || clean.endsWith("/")) continue;
-    const target = clean.startsWith("/")
-      ? resolve(webRoot, `.${clean}`)
-      : resolve(webPublicRoot, clean);
+    let target;
+    if (clean.startsWith("/")) {
+      target = resolve(webRoot, `.${clean}`);
+    } else {
+      const beside = resolve(dirname(file), clean);
+      target = existsSync(beside) ? beside : resolve(webPublicRoot, clean);
+    }
     if (target !== webRoot && !target.startsWith(webRoot + sep)) {
       errors.push(`WEB HTML: ${rel(file)} references outside web/: ${ref}`);
     } else if (!existsSync(target)) {
@@ -125,7 +130,7 @@ for (const file of webSources) {
     if (isLiffReference(spec, file)) {
       errors.push(`WEB: ${rel(file)} references legacy liff/: ${spec}`);
     }
-    if (/(?:^|\/)chart\.(?:js|umd)(?:\/|$)/i.test(spec)) {
+    if (/(?:^|\/)chart\.(?:js|umd)(?:\.min)?(?:\.js)?(?:\/|$)/i.test(spec)) {
       errors.push(`WEB: ${rel(file)} imports Chart.js: ${spec}`);
     }
   }

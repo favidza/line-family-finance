@@ -1497,7 +1497,7 @@ Extend without removing legacy checks:
 - check `web/**/*.html` asset refs: `/src/...` under `web/`, `js/config.js` under `web/public/js/config.js`, external skipped; no path outside `web/`;
 - count `web/src/**/*.{ts,tsx}` and fail if zero;
 - required: all seven `web/*.html`, all seven entries, `web/public/js/config.js`, `vite.config.ts`, `vitest.config.ts`, `playwright.config.ts`;
-- fail if any `web/src/**` imports `chart.js`/`chart.umd` or references `liff/`;
+- fail if any `web/src/**` imports `chart.js`/`chart.umd` (including `chart.umd.js`) or has a module/asset reference into `liff/` (`from`, dynamic `import(`, `require(`, `new URL(`, asset attrs); do not match user-facing copy strings such as the legacy-parity `liff/js/config.js` text in `lib/liff.ts`/tests;
 - JSON parse all JSON (except skipped dirs);
 - keep the legacy `liff` checks and 56-test suite untouched.
 
@@ -1582,5 +1582,12 @@ git commit -m "chore(web): final parity and verification fixes"
 - Never print `LINE_CHANNEL_ACCESS_TOKEN`, `CRON_SECRET`, `MIRROR_SECRET`, or Supabase service keys.
 - After each task, check `git diff --stat ee996bf..HEAD -- liff assets` is empty.
 - If a test reveals a genuine legacy bug (not a parity requirement), stop and record it in the task report; fix it only with user approval.
+
+### Final review record (2026-12-17)
+
+- Task reviews for Tasks 1–16 approved with parked minors; Task 17 verification passed `npm run verify`, E2E 9/9, visual parity 6×0.000% + dashboard 0.005% (text anti-aliasing), budget 71.5–78.4 KB gzip/page, `liff/`+`assets/` diff empty.
+- LCP on the dashboard (mocked API, local preview, Playwright Chromium): 4G-only median 988 ms; 4G+4×CPU median 1672 ms; unthrottled 204 ms. Target <1.5 s is met on network-only 4G; the stricter Lighthouse-style CPU condition misses by ~170 ms. Accepted and documented, not a merge blocker.
+- Final review hardening fixes: `fetchBootstrap` rejects `ok` envelopes with no data; config error copy points to `js/config.js`; clipboard fallback textarea is readonly and restores focus; prefetch dedupes at insertion time and ignores non-page prefetches; admin export falls back to empty rows; settings removes dead `Partial` fallbacks and restores confirm spies; onboarding uses the profile `name` fallback; `check-budget` fails pages with no module entry and anchors attribute matching; `check.mjs` catches `chart.umd.js`, protocol-relative/single-quoted web refs, resolves relative refs beside the page first; E2E/visual external handler no longer falls back to the network; smoke asserts the `NOT_REGISTERED` bootstrap call and prefilled name.
+- Remaining deferred (not blocking): DebtPage layout heuristic/DRY minors, admin busy-state scoping and notice wrapper, visual/E2E mock fixture dedupe, optional CDP LCP script, manual LINE 1:1/group acceptance (requires the user in LINE).
 
 

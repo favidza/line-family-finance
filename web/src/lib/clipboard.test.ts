@@ -46,6 +46,7 @@ describe("copyText", () => {
           value: string;
           position: string;
           opacity: string;
+          readOnly: boolean;
           inBody: boolean;
           selected: boolean;
         }
@@ -56,6 +57,7 @@ describe("copyText", () => {
         value: area?.value ?? "",
         position: area?.style.position ?? "",
         opacity: area?.style.opacity ?? "",
+        readOnly: area?.readOnly ?? false,
         inBody: area !== null && document.body.contains(area),
         selected:
           area !== null &&
@@ -77,6 +79,7 @@ describe("copyText", () => {
       value: "FAM-9999",
       position: "fixed",
       opacity: "0",
+      readOnly: true,
       inBody: true,
       selected: true,
     });

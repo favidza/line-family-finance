@@ -84,7 +84,7 @@ export function OnboardingPage(): JSX.Element {
       if (cancelled) return;
 
       setPhase({ kind: "form", profile });
-      setName(profile?.displayName ?? "");
+      setName(profile?.displayName ?? profile?.name ?? "");
     }
 
     void load();

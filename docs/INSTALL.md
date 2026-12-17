@@ -830,7 +830,7 @@ PROJECT_REF=<PROJECT_REF>
 > ไฟล์นี้ใช้เฉพาะสคริปต์ในเครื่อง (`configure`, `richmenu`)
 > ไม่ถูกส่งขึ้น GitHub เพราะอยู่ใน `.gitignore`
 
-## 6.2 เขียน `liff/js/config.js`
+## 6.2 เขียน `liff/js/config.js` และ `web/public/js/config.js`
 
 ```powershell
 npm run configure
@@ -839,7 +839,9 @@ npm run configure
 **ต้องเห็น:**
 
 ```text
-✅ เขียน liff/js/config.js แล้ว
+✅ เขียน config ครบทั้งสองไฟล์แล้ว
+   - liff/js/config.js
+   - web/public/js/config.js
    LIFF_ID : 2001234567-AbCdEfGh
    API_URL : https://abcdefghijklmnop.supabase.co/functions/v1/api
    LIFF URL: https://liff.line.me/2001234567-AbCdEfGh/
@@ -929,7 +931,7 @@ https://liff.line.me/<LIFF_ID>/
 
 ## ✅ Checkpoint 6
 
-- [ ] `liff/js/config.js` มี LIFF ID + API URL จริง
+- [ ] `liff/js/config.js` และ `web/public/js/config.js` มี LIFF ID + API URL จริง
 - [ ] GitHub Actions ขึ้นเขียว
 - [ ] เปิด Pages URL ได้
 - [ ] LIFF Endpoint URL ตรงกับ Pages URL และลงท้าย `/`
@@ -1346,7 +1348,7 @@ Rich Menu ID               = ________________________________
 |---|---|
 | `npm run check` | ตรวจ syntax/ไฟล์ |
 | `npm run serve` | พรีวิว LIFF ที่ `http://localhost:5500` |
-| `npm run configure` | เขียน `liff/js/config.js` จาก `.env` |
+| `npm run configure` | เขียน `liff/js/config.js` และ `web/public/js/config.js` จาก `.env` |
 | `npm run richmenu -- --dry-run` | สร้าง PNG/JSON โดยไม่แตะ LINE |
 | `npm run richmenu` | สร้าง Rich Menu จริง + ตั้ง default |
 | `npx supabase@latest db push --remote` | apply migrations ขึ้น cloud (ต้องมี `--remote`) |

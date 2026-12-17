@@ -171,7 +171,7 @@ export function AdminPage(): JSX.Element {
         (loadedBoot.categories ?? []).map((category) => [category.id, category.name] as const)
       );
       const columns = exportColumns(kind, { memberNames, categoryNames });
-      const rows = data[kind] as Record<string, unknown>[];
+      const rows = (data[kind] as Record<string, unknown>[] | undefined) ?? [];
       download(exportFilename(kind, todayISO()), toCsv(columns, rows));
       toast("สร้างไฟล์แล้ว ✅");
     } catch (err) {

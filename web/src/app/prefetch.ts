@@ -28,12 +28,22 @@ export function siblingPages(current: string): string[] {
   return PAGE_PATHS.filter((page) => page !== self);
 }
 
-function hrefPage(href: string): string {
+function hrefPage(href: string): string | null {
   try {
-    return pageName(new URL(href, window.location.href).pathname);
+    const pathname = new URL(href, window.location.href).pathname;
+    const segment = pathname.slice(pathname.lastIndexOf("/") + 1);
+    if (!segment.endsWith(".html")) return null;
+    return (PAGE_PATHS as readonly string[]).includes(segment) ? segment : null;
   } catch {
-    return pageName(href);
+    return null;
   }
+}
+
+function knownPrefetchPages(): Set<string> {
+  const pages = Array.from(document.querySelectorAll<HTMLLinkElement>('link[rel="prefetch"]'))
+    .map((link) => hrefPage(link.getAttribute("href") ?? link.href))
+    .filter((page): page is string => page !== null);
+  return new Set(pages);
 }
 
 /**
@@ -47,16 +57,11 @@ export function installPrefetch(current: string): () => void {
   let timeoutHandle: number | undefined;
   let cleanedUp = false;
 
-  const known = new Set(
-    Array.from(document.querySelectorAll<HTMLLinkElement>('link[rel="prefetch"]')).map((link) =>
-      hrefPage(link.getAttribute("href") ?? link.href)
-    )
-  );
-
   const insertLinks = (): void => {
     idleHandle = undefined;
     timeoutHandle = undefined;
     if (cleanedUp) return;
+    const known = knownPrefetchPages();
     for (const page of siblingPages(current)) {
       if (known.has(page)) continue;
       const link = document.createElement("link");

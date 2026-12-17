@@ -341,8 +341,12 @@ async function installRoutes(page) {
   await page.route(EXTERNAL_PATTERN, async (route) => {
     const request = route.request();
     const url = request.url();
-    if (url.includes("/functions/v1/api")) {
-      await route.fallback();
+    if (url.includes("/functions/v1/")) {
+      await route.fulfill({
+        status: 404,
+        contentType: "application/json; charset=utf-8",
+        body: JSON.stringify({ ok: false, code: "UNKNOWN_ACTION" }),
+      });
       return;
     }
     const type = request.resourceType();

@@ -160,6 +160,18 @@ describe("OnboardingPage", () => {
     expect(screen.getByLabelText("ชื่อที่ใช้แสดงในครอบครัว")).toHaveValue("");
   });
 
+  it("prefills the name from the bootstrap profile name fallback", async () => {
+    getProfileMock.mockResolvedValue(null);
+    notRegistered({ name: "นัท" });
+
+    renderPage();
+
+    await waitFor(() =>
+      expect(screen.getByText("สมุดบัญชีครอบครัว")).toBeInTheDocument()
+    );
+    expect(screen.getByLabelText("ชื่อที่ใช้แสดงในครอบครัว")).toHaveValue("นัท");
+  });
+
   it("renders the legacy form markup with the exact copy", async () => {
     notRegistered();
 

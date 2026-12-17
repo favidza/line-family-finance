@@ -243,4 +243,14 @@ describe("fetchBootstrap", () => {
     expect(error).toBeInstanceOf(ApiError);
     expect(error).toMatchObject({ code: "SUSPENDED", message: "บัญชีถูกระงับ" });
   });
+
+  it("throws INVALID_RESPONSE when an ok bootstrap envelope has no data", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => jsonResponse({ ok: true })));
+    stubLocation();
+
+    const error = await fetchBootstrap().catch((err: unknown) => err);
+
+    expect(error).toBeInstanceOf(ApiError);
+    expect(error).toMatchObject({ code: "INVALID_RESPONSE", message: "โหลดข้อมูลไม่สำเร็จ" });
+  });
 });

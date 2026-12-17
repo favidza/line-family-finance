@@ -94,5 +94,8 @@ export async function fetchBootstrap(): Promise<Bootstrap | null> {
     }
     throw new ApiError(envelope?.code ?? "UNKNOWN", envelope?.message ?? "โหลดข้อมูลไม่สำเร็จ");
   }
-  return envelope.data ?? null;
+  if (envelope.data === undefined || envelope.data === null) {
+    throw new ApiError("INVALID_RESPONSE", "โหลดข้อมูลไม่สำเร็จ");
+  }
+  return envelope.data;
 }

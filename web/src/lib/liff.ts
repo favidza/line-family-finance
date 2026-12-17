@@ -21,7 +21,7 @@ function ensureLiffInit(): Promise<void> {
 /** Initializes LIFF once per page and requires an authenticated LINE session. */
 export async function initLiff(): Promise<void> {
   if (!configReady()) {
-    throw new Error("ยังไม่ได้ตั้งค่า liff/js/config.js (LIFF_ID / API_URL)");
+    throw new Error("ยังไม่ได้ตั้งค่า js/config.js (LIFF_ID / API_URL)");
   }
   if (!liffReady()) {
     throw new Error("โหลด LIFF SDK ไม่สำเร็จ");

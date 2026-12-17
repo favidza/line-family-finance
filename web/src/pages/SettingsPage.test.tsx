@@ -1,5 +1,5 @@
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ToastProvider } from "../app/ToastProvider";
 import { useBootstrap } from "../hooks/useBootstrap";
 import type { BootstrapStatus, UseBootstrapResult } from "../hooks/useBootstrap";
@@ -80,6 +80,10 @@ beforeEach(() => {
   bootstrapMock.mockReset();
   copyMock.mockReset();
   logoutMock.mockReset();
+});
+
+afterEach(() => {
+  vi.restoreAllMocks();
 });
 
 describe("SettingsPage", () => {

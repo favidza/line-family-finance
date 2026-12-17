@@ -139,7 +139,7 @@ npm run richmenu
 | `npm run configure` | เขียน `liff/js/config.js` และ `web/public/js/config.js` จาก `.env` |
 | `npm run richmenu` | แปลง SVG → PNG และสร้าง Rich Menu ผ่าน LINE API |
 | `npm run richmenu -- --dry-run` | แค่สร้างไฟล์ PNG/JSON ไม่แตะ LINE |
-| `npm run check` | ตรวจ syntax JS, asset ใน HTML, JSON และไฟล์จำเป็น |
+| `npm run check` | ตรวจ syntax JS เดิม + asset ใน HTML (`liff/` และ `web/`) + import ใน `web/src/` + JSON + ไฟล์จำเป็น |
 | `npx supabase@latest db push --remote` | apply migrations ขึ้น cloud (ต้องมี `--remote`) |
 | `npx supabase@latest functions deploy --use-api` | deploy Edge Functions ทั้งหมด (ไม่ต้องใช้ Docker) |
 
@@ -165,6 +165,8 @@ npm run preview:web  # พรีวิว dist/ ที่ http://localhost:5501
 
 - `npm run configure` เขียนไฟล์เดียวกันสองที่จาก `.env`: `liff/js/config.js` และ
   `web/public/js/config.js` (เฉพาะค่า public `LIFF_ID` / `API_URL`)
+  — บน Windows ถ้า `liff/js/config.js` ใช้ CRLF อาจเห็น diff บรรทัดขึ้นมาทั้งที่เนื้อหาเดิม;
+  `git checkout -- liff/js/config.js` คืนค่าได้
 - GitHub Pages deploy จาก `main` โดย build แล้วอัปโหลด **`dist/` เท่านั้น**
   (ขั้นตอน: `npm ci` → `check` → `typecheck` → `test:web` → `test:functions` → `build` → `check:budget`)
 - URL เดิมไม่เปลี่ยน: `index.html`, `tx.html`, `debts.html`, `debt.html`,

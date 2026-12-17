@@ -14,7 +14,7 @@ if (!existsSync(dist) || !statSync(dist).isDirectory()) {
 
 function attr(tag, name) {
   const match = tag.match(
-    new RegExp(`\\b${name}\\s*=\\s*(?:"([^"]*)"|'([^']*)'|([^\\s>]+))`, "i"),
+    new RegExp(`(?:^|\\s)${name}\\s*=\\s*(?:"([^"]*)"|'([^']*)'|([^\\s>]+))`, "i"),
   );
   return match ? (match[1] ?? match[2] ?? match[3] ?? "") : null;
 }
@@ -94,6 +94,10 @@ for (const name of htmlFiles) {
       continue;
     }
     if (!entryFiles.has(file)) sharedFiles.add(file);
+  }
+
+  if (entryFiles.size === 0) {
+    failures.push(`${name}: no module entry script found`);
   }
 
   const sharedBytes = [...sharedFiles].reduce((sum, file) => sum + gzipSize(file), 0);

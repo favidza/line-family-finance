@@ -11,7 +11,7 @@ import { useBootstrap } from "../hooks/useBootstrap";
 import { copyText } from "../lib/clipboard";
 import { dateThai } from "../lib/format";
 import { logoutLiff } from "../lib/liff";
-import type { Family, Member } from "../lib/types";
+import type { Member } from "../lib/types";
 
 const HELP_ROWS: ReadonlyArray<readonly [cmd: string, desc: string]> = [
   ["50 กาแฟ", "บันทึกรายจ่าย 50 บาท"],
@@ -103,8 +103,8 @@ export function SettingsPage(): JSX.Element {
   }
 
   const me = boot.member;
-  const family: Partial<Family> = boot.family ?? {};
-  const members = boot.members ?? [];
+  const family = boot.family;
+  const members = boot.members;
   const isAdmin = me.role === "admin";
   const inviteCode = family.invite_code ?? "";
   const activeCount = members.filter((member) => member.status === "active").length;
