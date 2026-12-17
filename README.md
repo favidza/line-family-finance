@@ -114,7 +114,7 @@ copy .env.example .env
 npm run configure
 
 # 6) push ขึ้น GitHub → เปิด Pages (Source: GitHub Actions)
-#    workflow จะ build จาก web/ แล้ว deploy โฟลเดอร์ dist/ ให้อัตโนมัติ
+#    workflow จะ deploy โฟลเดอร์ liff/ ให้อัตโนมัติ
 
 # 7) สร้าง Rich Menu (หรืออัปโหลด assets/richmenu.png ผ่าน OA Manager)
 npm run richmenu
@@ -136,102 +136,12 @@ npm run richmenu
 | คำสั่ง | ทำอะไร |
 |---|---|
 | `npm run serve` | พรีวิว LIFF ที่ `http://localhost:5500` (ตรวจ UI เท่านั้น) |
-| `npm run configure` | เขียน `liff/js/config.js` และ `web/public/js/config.js` จาก `.env` |
+| `npm run configure` | เขียน `liff/js/config.js` จาก `.env` |
 | `npm run richmenu` | แปลง SVG → PNG และสร้าง Rich Menu ผ่าน LINE API |
 | `npm run richmenu -- --dry-run` | แค่สร้างไฟล์ PNG/JSON ไม่แตะ LINE |
-| `npm run check` | ตรวจ syntax JS เดิม + asset ใน HTML (`liff/` และ `web/`) + import ใน `web/src/` + JSON + ไฟล์จำเป็น |
+| `npm run check` | ตรวจ syntax JS, asset ใน HTML, JSON และไฟล์จำเป็น |
 | `npx supabase@latest db push --remote` | apply migrations ขึ้น cloud (ต้องมี `--remote`) |
 | `npx supabase@latest functions deploy --use-api` | deploy Edge Functions ทั้งหมด (ไม่ต้องใช้ Docker) |
-
----
-
-## เว็บใหม่ (React + TypeScript)
-
-หน้า LIFF ทั้งเจ็ดถูกเขียนใหม่ด้วย **React 19 + TypeScript (strict) + Vite** แบบ multi-page
-โดยคง URL, ข้อความ, และหน้าตาเดิมไว้ทั้งหมด — `liff/` เดิมยังอยู่ครบและเป็นตัว rollback
-
-```powershell
-npm run dev          # Vite dev server (root = web/)
-npm run build        # สร้าง dist/ สำหรับ GitHub Pages
-npm run preview:web  # พรีวิว dist/ ที่ http://localhost:5501
-```
-
-| คำสั่ง | ตรวจอะไร |
-|---|---|
-| `npm run verify` | `check` + `typecheck` + unit tests + functions tests + `build` + `check:budget` |
-| `npm run test:e2e` | Playwright E2E (mock API, 390×844) — ไม่รันใน deploy workflow |
-| `npm run test:visual` | เทียบภาพกับ `liff/` เดิม (ต่างได้เฉพาะกราฟ) |
-| `npm run check:budget` | JS เริ่มต้น ≤ 120 KB gzip ต่อหน้า และต้องไม่มี Chart.js |
-
-- `npm run configure` เขียนไฟล์เดียวกันสองที่จาก `.env`: `liff/js/config.js` และ
-  `web/public/js/config.js` (เฉพาะค่า public `LIFF_ID` / `API_URL`)
-  — บน Windows ถ้า `liff/js/config.js` ใช้ CRLF อาจเห็น diff บรรทัดขึ้นมาทั้งที่เนื้อหาเดิม;
-  `git checkout -- liff/js/config.js` คืนค่าได้
-- GitHub Pages deploy จาก `main` โดย build แล้วอัปโหลด **`dist/` เท่านั้น**
-  (ขั้นตอน: `npm ci` → `check` → `typecheck` → `test:web` → `test:functions` → `build` → `check:budget`)
-- URL เดิมไม่เปลี่ยน: `index.html`, `tx.html`, `debts.html`, `debt.html`,
-  `onboarding.html`, `settings.html`, `admin.html` — Rich Menu และ LIFF Endpoint URL เดิมใช้ได้ทันที
-
-### Performance budget
-
-- initial JS ≤ 120 KB gzip ต่อหน้า, ไม่มี `chart.js` ใน `dist/`
-- วัด LCP: `npm run build` แล้ว `npm run preview:web` เปิด Chrome DevTools → Lighthouse
-  (Mobile, 4G) หรือรันใน console:
-
-  ```js
-  new PerformanceObserver((l) => console.log(l.getEntries().at(-1)))
-    .observe({ type: "largest-contentful-paint", buffered: true });
-  ```
-
-- เป้า dashboard LCP < 1.5 s (4G simulated)
-
-### Rollback
-
-1. เร็วสุด: แก้ `.github/workflows/pages.yml` ให้ `upload-pages-artifact` ใช้ `path: liff`
-   แล้ว re-run workflow — เว็บเดิมกลับมาทันที
-2. หรือ revert commit ของ React frontend ทั้งชุดแล้ว push ขึ้น `main`
-3. `liff/`, `assets/`, และ `supabase/` ไม่ถูกแก้ในงานนี้ จึง rollback ได้โดยไม่ต้อง migrate ข้อมูล
-
-### Checklist รับงานด้วยมือ (ต้องมี LINE + Supabase จริง)
-
-- [ ] พิมพ์ `50 กาแฟ` ในแชท 1:1 → ได้ receipt และข้อมูลเข้า DB
-- [ ] `กาแฟ 50`, `50กาแฟ`, `๕๐ กาแฟ`, `เมื่อวาน 50 กาแฟ` → ผลถูกต้อง
-- [ ] พิมพ์ในกลุ่ม (ที่ OA อยู่) → บันทึกได้
-- [ ] `สรุป`, `หนี้`, `ช่วย` → Flex แสดงผล
-- [ ] กดยกเลิกใน receipt ภายใน 5 นาที → รายการหาย
-- [ ] เปิด `?diag=1` → env/DB/LINE ok
-- [ ] เปิดทั้งเจ็ดหน้าใน LINE → หน้าตาเหมือนเดิม, Rich Menu ใช้ได้
-
-กราฟใน dashboard เปลี่ยนจาก Chart.js เป็น SVG — เป็นความต่างด้านภาพเดียวที่ตั้งใจไว้
-
----
-
-## แชท LINE: บันทึกทันทีและตรวจสอบระบบ
-
-พิมพ์รายการในแชทกับ OA ได้ทั้ง 1:1, กลุ่ม และห้อง เช่น `50 กาแฟ`, `กาแฟ 50`,
-`๕๐ กาแฟ`, `เมื่อวาน 50 กาแฟ` — ระบบจะบันทึกทันที (`source = 'chat'`) แล้วตอบกลับ
-การ์ดพร้อมปุ่ม **ยกเลิก** (ภายใน 5 นาที) และ **จำคำนี้**
-
-- คำสั่ง `สรุป`, `หนี้`, `รายการ`, การสร้างหนี้ และการแจ้งชำระในกลุ่ม/ห้อง
-  จะส่งการ์ดแบบ 1:1 พร้อมข้อความสั้น ๆ ในห้อง
-- ข้อความที่ระบบอ่านไม่ออกในกลุ่ม/ห้องจะไม่ตอบ เพื่อลด noise แต่ 1:1 จะได้การ์ดช่วยเหลือ
-
-```powershell
-# deploy migration + Edge Functions
-npx supabase@latest login
-npx supabase@latest link --project-ref tytuskieuaktukvgeyfi
-npx supabase@latest db push --remote
-npx supabase@latest functions deploy api line-webhook reminders sheets-export --no-verify-jwt --use-api
-
-# ตรวจ Flex ทุก payload กับ LINE จริง (ต้องมี LINE_CHANNEL_ACCESS_TOKEN)
-node scripts/validate-flex.mjs
-
-# ตรวจสุขภาพระบบ (ต้องมี CRON_SECRET หรือ MIRROR_SECRET)
-curl.exe -s -H "x-diag-secret: $env:CRON_SECRET" "https://tytuskieuaktukvgeyfi.supabase.co/functions/v1/line-webhook?diag=1"
-```
-
-ผลที่ต้องการจาก `?diag=1`: `env` เป็น `true` ครบ, `db.ok: true`, `line.ok: true`
-และ `webhookEvents24h` เป็นตัวเลข (ไม่ส่งค่า secret กลับมา)
 
 ---
 

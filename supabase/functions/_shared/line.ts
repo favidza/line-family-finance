@@ -5,8 +5,7 @@ const encoder = new TextEncoder();
 const LINE_API = "https://api.line.me/v2/bot/message";
 const profileCache = new Map<string, { profile: LineProfile; expires: number }>();
 
-/** Constant-time string comparison (length differences still short-circuit). */
-export function safeEqual(a: string, b: string): boolean {
+function safeEqual(a: string, b: string): boolean {
   if (a.length !== b.length) return false;
   let diff = 0;
   for (let i = 0; i < a.length; i++) diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
@@ -28,9 +27,8 @@ export async function verifySignature(rawBody: string, signature: string | null)
   return safeEqual(expected, signature);
 }
 
-/** Reply to an event. Returns true on 2xx, false otherwise (body still logged). */
-export async function replyMessage(replyToken: string, messages: unknown[]): Promise<boolean> {
-  if (!messages.length) return false;
+export async function replyMessage(replyToken: string, messages: unknown[]): Promise<void> {
+  if (!messages.length) return;
   const res = await fetch(`${LINE_API}/reply`, {
     method: "POST",
     headers: {
@@ -41,9 +39,7 @@ export async function replyMessage(replyToken: string, messages: unknown[]): Pro
   });
   if (!res.ok) {
     console.error("[line] reply failed", res.status, await res.text());
-    return false;
   }
-  return true;
 }
 
 export async function pushMessage(to: string, messages: unknown[]): Promise<boolean> {

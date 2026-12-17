@@ -13,6 +13,3 @@ npm-debug.log*
 .idea/
 .temp/
 supabase/.temp/
-dist/
-playwright-report/
-test-results/
